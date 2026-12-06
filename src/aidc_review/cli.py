@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 
 from .manifest import add_prepare_parser
+from .routes import add_run_parser
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aidc-review", description="AIDC public technical-spike prototype")
     subparsers = parser.add_subparsers(dest="command", required=True)
     add_prepare_parser(subparsers)
+    add_run_parser(subparsers)
     return parser
 
 

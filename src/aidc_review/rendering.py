@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+
+from .io import sha256_file
+
+
+def matrix_values(matrix: pymupdf.Matrix) -> list[float]:
+    return [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f]
+
+
+def render_page(source: Path, physical_page: int, dpi: int, target: Path) -> dict:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with pymupdf.open(source) as document:
+        page = document[physical_page - 1]
+        pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+        pixmap.save(target)
+        width, height = pixmap.width, pixmap.height
+    return {
+        "path": str(target),
+        "artifact_ref": f"pages/p{physical_page:03d}.png",
+        "sha256": sha256_file(target),
+        "width": width,
+        "height": height,
+        "dpi": dpi,
+    }
+
+
+def _pdf_bbox_from_unrotated_top_left(page: pymupdf.Page, points: list[tuple[float, float]], source: str, transform_id: str) -> dict:
+    crop = page.cropbox
+    xs = [point[0] - crop.x0 for point in points]
+    y_tops = [point[1] - crop.y0 for point in points]
+    x0, x1 = min(xs), max(xs)
+    y0 = crop.height - max(y_tops)
+    y1 = crop.height - min(y_tops)
+    return {
+        "space": "pdf_pt_bl",
+        "bbox": [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)],
+        "coordinate_source": source,
+        "origin_box": "cropbox",
+        "transform_id": transform_id,
+        "rounding_precision_pt": 0.0001,
+    }
+
+
+def native_evidence(page: pymupdf.Page, bbox: list[float]) -> dict:
+    return _pdf_bbox_from_unrotated_top_left(
+        page,
+        [(bbox[0], bbox[1]), (bbox[2], bbox[3])],
+        "native",
+        "native-unrotated-v1",
+    )
+
+
+def image_evidence(page: pymupdf.Page, bbox_pixels: list[float], dpi: int) -> dict:
+    scale = 72.0 / dpi
+    points = []
+    derotate = page.derotation_matrix
+    for x, y in [(bbox_pixels[0], bbox_pixels[1]), (bbox_pixels[2], bbox_pixels[3])]:
+        unrotated = pymupdf.Point(x * scale, y * scale) * derotate
+        points.append((unrotated.x, unrotated.y))
+    return _pdf_bbox_from_unrotated_top_left(page, points, "render_estimated", "render-derotate-v1")
