@@ -13,15 +13,20 @@ from .io import read_json, read_jsonl, write_json
 def flatten_observations(run_dir: Path) -> tuple[list[dict], list[dict]]:
     observations = []
     evidence = []
-    for route in ROUTE_IDS:
-        for page_result in read_jsonl(run_dir / f"observations-{route}.jsonl"):
+    manifest = read_json(run_dir / "input-manifest.json")
+    sources = [(route, run_dir / f"observations-{route}.jsonl") for route in ROUTE_IDS]
+    title_path = run_dir / "observations-title-region.jsonl"
+    if title_path.exists():
+        sources.append(("local_ocr", title_path))
+    for route, path in sources:
+        for page_result in read_jsonl(path):
             for item in page_result.get("observations", []):
                 evidence_id = "ev-" + item["observation_id"]
                 stored = {
                     **item,
                     "evidence_ids": [evidence_id] if item.get("evidence", {}).get("bbox") else [],
-                    "run_id": read_json(run_dir / "input-manifest.json")["run_id"],
-                    "round_id": read_json(run_dir / "input-manifest.json")["round_id"],
+                    "run_id": manifest["run_id"],
+                    "round_id": manifest["round_id"],
                 }
                 observations.append(stored)
                 evidence.append({
@@ -98,6 +103,7 @@ def assemble_result(run_dir_arg: str) -> dict:
         "evidence": evidence,
         "source_observations": observations,
         "derived_entities": entities,
+        "title_fields": read_json(run_dir / "title-fields.json") if (run_dir / "title-fields.json").exists() else [],
         "equipment_items": checks.get("equipment_items", []),
         "review_issues": checks.get("review_issues", []),
         "rule_evaluations": checks.get("rule_evaluations", []),

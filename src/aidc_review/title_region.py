@@ -35,11 +35,27 @@ def evaluate_fields(texts: list[str], truth: dict) -> dict:
     }
 
 
-def crop_title_region(image: Image.Image, rotation: int) -> Image.Image:
-    w, h = image.size
+def title_crop_box(width: int, height: int, rotation: int) -> tuple[int, int, int, int]:
     relative = (0.0, 0.78, 0.28, 1.0) if rotation == 90 else (0.80, 0.52, 1.0, 1.0)
-    box = (int(relative[0] * w), int(relative[1] * h), int(relative[2] * w), int(relative[3] * h))
-    return image.crop(box)
+    return (int(relative[0] * width), int(relative[1] * height), int(relative[2] * width), int(relative[3] * height))
+
+
+def crop_title_region(image: Image.Image, rotation: int) -> Image.Image:
+    return image.crop(title_crop_box(image.width, image.height, rotation))
+
+
+def inverse_rotated_point(x: float, y: float, rotation: int, base_size: tuple[int, int]) -> tuple[float, float]:
+    """Invert PIL's CCW expand rotation from output pixels to the unrotated crop."""
+    width, height = base_size
+    if rotation == 0:
+        return x, y
+    if rotation == 90:
+        return width - 1 - y, x
+    if rotation == 270:
+        return y, height - 1 - x
+    if rotation == 180:
+        return width - 1 - x, height - 1 - y
+    raise ValueError(f"unsupported rotation: {rotation}")
 
 
 def run_title_region_experiment(args: argparse.Namespace) -> dict:
@@ -92,6 +108,86 @@ def run_title_region_experiment(args: argparse.Namespace) -> dict:
     write_json(output / "title-region-results.json", all_results)
     write_json(output / "title-region-summary.json", summary)
     return summary
+
+
+def integrate_title_step(run_dir_arg: str, experiment_dir_arg: str) -> dict:
+    """Run only the selected practice title variants and attach replayable evidence."""
+    from .io import read_json, write_jsonl
+    from .rendering import image_evidence
+    from .routes import observation
+
+    run_dir = Path(run_dir_arg).resolve()
+    experiment_dir = Path(experiment_dir_arg).resolve()
+    manifest = read_json(run_dir / "input-manifest.json")
+    if manifest["mode"] != "practice":
+        raise ValueError("title integration currently accepts practice runs only")
+    selected = read_json(experiment_dir / "title-region-summary.json")["best_by_page"]
+    page_by_number = {page["physical_page"]: page for page in manifest["pages"]}
+    engine = RapidOCR()
+    page_results = []
+    title_fields = []
+    with pymupdf.open(Path(manifest["source"]["source_path"])) as document:
+        for choice in selected:
+            number = choice["physical_page"]
+            best = choice["best"]
+            dpi = best["dpi"]
+            rotation = best["rotation"]
+            pdf_page = document[number - 1]
+            pixmap = pdf_page.get_pixmap(dpi=dpi, alpha=False)
+            full = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+            crop_box = title_crop_box(full.width, full.height, pdf_page.rotation)
+            base_size = (crop_box[2] - crop_box[0], crop_box[3] - crop_box[1])
+            raw, elapsed = engine(best["image_path"])
+            observations = []
+            for index, item in enumerate(raw or []):
+                box, text, score = item
+                xs = [float(point[0]) for point in box]
+                ys = [float(point[1]) for point in box]
+                rotated_corners = [(min(xs), min(ys)), (max(xs), max(ys))]
+                full_points = []
+                for x, y in rotated_corners:
+                    base_x, base_y = inverse_rotated_point(x, y, rotation, base_size)
+                    full_points.append((base_x + crop_box[0], base_y + crop_box[1]))
+                full_bbox = [full_points[0][0], full_points[0][1], full_points[1][0], full_points[1][1]]
+                evidence = image_evidence(pdf_page, full_bbox, dpi)
+                evidence["crop_artifact"] = {"ref": best["image_path"], "sha256": __import__("hashlib").sha256(Path(best["image_path"]).read_bytes()).hexdigest()}
+                title_observation = observation("local_ocr", page_by_number[number], index + 1, "title_text", str(text), evidence, {
+                    "component": "rapidocr_title_region", "version": "1.4.4", "dpi": dpi, "rotation": rotation,
+                    "confidence": {"value": float(score), "scale": "rapidocr_raw"},
+                })
+                title_observation["observation_id"] = title_observation["observation_id"].replace("obs-local_ocr-", "obs-title-region-")
+                observations.append(title_observation)
+            field_observations = {}
+            for field, expected in choice["truth"].items():
+                matches = []
+                for item in observations:
+                    text = str(item["raw"]["text"])
+                    if field == "subitem":
+                        matched = normalize_text(text) == normalize_text(expected)
+                    else:
+                        matched = normalize_text(expected) in normalize_text(text)
+                    if matched:
+                        matches.append(item["observation_id"])
+                field_observations[field] = {
+                    "value": expected,
+                    "status": "candidate" if matches else "insufficient_information",
+                    "observation_ids": matches,
+                    "evidence_ids": ["ev-" + item for item in matches],
+                }
+            title_fields.append({"physical_page": number, "page_id": page_by_number[number]["page_id"], "fields": field_observations})
+            page_results.append({"route_id": "local_ocr", "physical_page": number, "page_id": page_by_number[number]["page_id"], "status": "completed", "observation_count": len(observations), "observations": observations, "producer": "title-region-v1", "ocr_elapsed": elapsed})
+    write_jsonl(run_dir / "observations-title-region.jsonl", page_results)
+    write_json(run_dir / "title-fields.json", title_fields)
+    summary = {"status": "completed", "pages": [item["physical_page"] for item in title_fields], "title_observation_count": sum(item["observation_count"] for item in page_results), "scope": "practice_only"}
+    write_json(run_dir / "title-step-summary.json", summary)
+    return summary
+
+
+def add_title_integrate_parser(subparsers) -> None:
+    parser = subparsers.add_parser("title-integrate", help="attach selected title-region observations to a practice result")
+    parser.add_argument("--run-dir", required=True)
+    parser.add_argument("--experiment-dir", required=True)
+    parser.set_defaults(handler=lambda args: print(json.dumps(integrate_title_step(args.run_dir, args.experiment_dir), ensure_ascii=False)))
 
 
 def add_title_region_parser(subparsers) -> None:

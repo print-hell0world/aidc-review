@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .artifacts import assemble_result, flatten_observations
 from .io import read_json, write_json
+from .title_region import TITLE_TRUTH, normalize_text
 
 
 def stable_id(prefix: str, value: str) -> str:
@@ -127,7 +128,25 @@ def boundary_evaluation(observations: list[dict]) -> dict:
     }
 
 
-def directory_title_evaluation(observations: list[dict]) -> dict:
+def directory_title_evaluation(observations: list[dict], title_fields: list[dict] | None = None) -> dict:
+    if title_fields is not None:
+        page_results = []
+        for page in title_fields:
+            number = page["physical_page"]
+            expected = TITLE_TRUTH[number]
+            field_results = {}
+            for field, expected_value in expected.items():
+                actual = page["fields"].get(field, {})
+                matched = actual.get("status") == "candidate" and bool(actual.get("evidence_ids")) and normalize_text(str(actual.get("value", ""))) == normalize_text(expected_value)
+                field_results[field] = {"expected": expected_value, "actual": actual.get("value"), "evidence_ids": actual.get("evidence_ids", []), "matched": matched}
+            page_results.append({"physical_page": number, "result": "satisfied" if all(item["matched"] for item in field_results.values()) else "candidate_review", "fields": field_results})
+        return {
+            "rule_id": "DIRECTORY-TITLE-CANDIDATES",
+            "result": "satisfied" if all(page["result"] == "satisfied" for page in page_results) else "candidate_review",
+            "page_results": page_results,
+            "note": "Corrected directory rows are the practice reference; title observations remain candidates until dual independent truth.",
+            "coverage_gaps": [page["physical_page"] for page in page_results if page["result"] != "satisfied"],
+        }
     by_page = defaultdict(set)
     for item in observations:
         text = str(item.get("raw", {}).get("text", "")).upper().replace(" ", "")
@@ -150,6 +169,8 @@ def run_checks(run_dir_arg: str) -> dict:
     links_path = run_dir / "candidate-links.json"
     links = read_json(links_path).get("links", []) if links_path.exists() else []
     issues = reconcile_entities(entities, links)
+    title_path = run_dir / "title-fields.json"
+    title_fields = read_json(title_path) if title_path.exists() else None
     equipment = [{
         "item_id": stable_id("item", entity["tag"]),
         "entity_ids": [entity["entity_id"]],
@@ -161,7 +182,7 @@ def run_checks(run_dir_arg: str) -> dict:
         "status": "candidate",
         "note": "Observations across routes are not summed; human entity reconciliation is required.",
     } for entity in entities]
-    evaluations = [elec02_insufficient(), directory_title_evaluation(observations)]
+    evaluations = [elec02_insufficient(), directory_title_evaluation(observations, title_fields)]
     pages = {page["physical_page"] for page in manifest["pages"]}
     if 11 in pages:
         evaluations.append(page11_evaluation(11))

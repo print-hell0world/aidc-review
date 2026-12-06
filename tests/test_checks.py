@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from aidc_review.checks import boundary_evaluation, elec02_insufficient, equipment_tags, page11_evaluation, reconcile_entities
+from aidc_review.checks import boundary_evaluation, directory_title_evaluation, elec02_insufficient, equipment_tags, page11_evaluation, reconcile_entities
+from aidc_review.title_region import TITLE_TRUTH
 
 
 def entity(entity_id: str, tag: str, values: list[str]):
@@ -44,6 +45,13 @@ class CheckTests(unittest.TestCase):
 
     def test_equipment_tag_extraction(self):
         self.assertEqual(equipment_tags("MLVR301-1A-TR01 3150kVA"), ["MLVR301-1A-TR01"])
+
+    def test_corrected_directory_and_title_fields_match(self):
+        truth = TITLE_TRUTH[8]
+        fields = {key: {"value": value, "status": "candidate", "evidence_ids": ["ev-1"]} for key, value in truth.items()}
+        result = directory_title_evaluation([], [{"physical_page": 8, "fields": fields}])
+        self.assertEqual(result["result"], "satisfied")
+        self.assertEqual(result["coverage_gaps"], [])
 
 
 if __name__ == "__main__":

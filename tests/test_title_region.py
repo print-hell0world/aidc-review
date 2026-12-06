@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from aidc_review.title_region import TITLE_TRUTH, evaluate_fields, normalize_text
+from aidc_review.title_region import TITLE_TRUTH, evaluate_fields, inverse_rotated_point, normalize_text
 
 
 class TitleRegionTests(unittest.TestCase):
@@ -18,6 +18,10 @@ class TitleRegionTests(unittest.TestCase):
         fields = evaluate_fields(["一层平面图"], TITLE_TRUTH[8])
         self.assertFalse(fields["title"])
         self.assertFalse(fields["sheet_no"])
+
+    def test_inverse_rotation_roundtrip(self):
+        self.assertEqual(inverse_rotated_point(20, 89, 90, (100, 200)), (10, 20))
+        self.assertEqual(inverse_rotated_point(179, 10, 270, (100, 200)), (10, 20))
 
 
 if __name__ == "__main__":
