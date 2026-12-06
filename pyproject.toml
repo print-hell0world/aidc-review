@@ -19,3 +19,6 @@ aidc-review = "aidc_review.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+aidc_review = ["static/*.html"]
