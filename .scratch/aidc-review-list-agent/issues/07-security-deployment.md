@@ -3,7 +3,7 @@
 Type: grilling
 Interaction: HITL
 Label: wayfinder:grilling
-Status: open
+Status: claimed
 Blocked by:
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Informs: [首版混合技术路线如何组合](09-hybrid-route.md), [路线规格是否足以进入原型验证](10-route-spec-gate.md)
