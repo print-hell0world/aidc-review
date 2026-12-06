@@ -6,6 +6,7 @@ from .artifacts import add_assemble_parser
 from .checks import add_check_parser
 from .manifest import add_prepare_parser
 from .routes import add_run_parser
+from .round8_labels import add_round8_parser
 from .server import add_serve_parser
 from .system_region import add_system_region_parser
 from .title_region import add_title_integrate_parser, add_title_region_parser
@@ -22,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_title_region_parser(subparsers)
     add_title_integrate_parser(subparsers)
     add_system_region_parser(subparsers)
+    add_round8_parser(subparsers)
     return parser
 
 
