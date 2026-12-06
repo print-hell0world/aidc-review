@@ -3,7 +3,7 @@
 Type: grilling
 Interaction: HITL
 Label: wayfinder:grilling
-Status: open
+Status: claimed
 Blocked by: 05, 07
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Depends on: [首个端到端验证切片是什么](05-first-slice.md), [真实项目的数据安全与部署边界是什么](07-security-deployment.md)
