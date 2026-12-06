@@ -92,6 +92,20 @@ uv run python -m aidc_review system-region \
 
 仅练习页 17、22，OCR 与 GLM 候选按直接图面标签精确核对，不自动归并或升级问题。
 
+## 设备候选并入（不再读图）
+
+```bash
+uv run python -m aidc_review equipment-integrate \
+  --run-dir /tmp/opencode/aidc-prototype-runs/practice-three-routes/round-7 \
+  --round8-dir /tmp/opencode/aidc-round8-2026-12-07/attempt-2 \
+  --output-dir /tmp/opencode/aidc-prototype-runs/practice-three-routes/round-8-equipment
+
+uv run python -m aidc_review serve \
+  --run-dir /tmp/opencode/aidc-prototype-runs/practice-three-routes/round-8-equipment
+```
+
+仅复用 round 8 已保存的四个正确标签，生成四个实体和四条候选清单。所有条目与四个人工门均为 `pending`，GLM 只作无坐标候选；不执行新读图运行。
+
 ## 练习结果
 
 见 `.scratch/aidc-review-list-agent/assets/prototype-practice-2026-12-07.md`。所有轮次（包括启动失败和路线失败）均保留并报告；观察数量不代表识别准确率。

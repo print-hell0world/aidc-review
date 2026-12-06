@@ -4,6 +4,7 @@ import argparse
 
 from .artifacts import add_assemble_parser
 from .checks import add_check_parser
+from .equipment_step import add_equipment_integrate_parser
 from .manifest import add_prepare_parser
 from .routes import add_run_parser
 from .round8_labels import add_round8_parser
@@ -24,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_title_integrate_parser(subparsers)
     add_system_region_parser(subparsers)
     add_round8_parser(subparsers)
+    add_equipment_integrate_parser(subparsers)
     return parser
 
 
