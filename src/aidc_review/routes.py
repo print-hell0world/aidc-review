@@ -12,6 +12,7 @@ from typing import Callable
 
 import pymupdf
 import requests
+from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 
 from .config import DEFAULT_GLM_API_BASE, DEFAULT_MODEL, ROUTE_IDS
@@ -147,6 +148,35 @@ def glm_key() -> str | None:
     return None
 
 
+def glm_providers() -> list[dict]:
+    raw = os.environ.get("GLM_CREDENTIALS_JSON")
+    providers = []
+    if raw:
+        value = json.loads(raw)
+        if not isinstance(value, list):
+            raise ValueError("GLM_CREDENTIALS_JSON must be a list")
+        for index, item in enumerate(value):
+            key = item.get("api_key")
+            if key:
+                providers.append({"name": item.get("name", f"glm-provider-{index + 1}"), "key": key, "endpoint": normalize_endpoint(item.get("base_url") or DEFAULT_GLM_API_BASE)})
+    else:
+        key = glm_key()
+        if key:
+            providers.append({"name": "environment", "key": key, "endpoint": normalize_endpoint(os.environ.get("GLM_API_BASE", DEFAULT_GLM_API_BASE))})
+    return providers
+
+
+def normalize_endpoint(base: str) -> str:
+    base = base.rstrip("/")
+    return base if base.endswith("/chat/completions") else base + "/chat/completions"
+
+
+def redact_credentials(message: str, providers: list[dict]) -> str:
+    for provider in providers:
+        message = message.replace(provider["key"], "[redacted]")
+    return message[:500]
+
+
 def extraction_instruction() -> dict:
     return {
         "name": "frozen-public-page-observation-v1",
@@ -172,15 +202,14 @@ def parse_model_json(content: str) -> dict:
 
 def multimodal_worker(run_dir: Path, source: Path, pages: list[dict], dpi: int) -> dict:
     results = []
-    key = glm_key()
+    providers = glm_providers()
     model = os.environ.get("GLM_MODEL", DEFAULT_MODEL)
-    endpoint = os.environ.get("GLM_API_BASE", DEFAULT_GLM_API_BASE)
     instruction = extraction_instruction()
     write_json(run_dir / "frozen-extraction-instructions.json", instruction)
-    if not key:
+    if not providers:
         for page in pages:
             started = time.monotonic()
-            result = page_result("multimodal", page, "blocked", [], started, error={"code": "missing_api_key", "message": "Set GLM_API_KEY (or ZHIPU_API_KEY/BIGMODEL_API_KEY) in the environment; no request was sent.", "request_sent": False}, model=model)
+            result = page_result("multimodal", page, "blocked", [], started, error={"code": "missing_api_key", "message": "No GLM provider credentials were injected; no request was sent.", "request_sent": False}, model=model)
             save_page_result(run_dir, result)
             results.append(result)
         return summarize_route("multimodal", results)
@@ -188,22 +217,49 @@ def multimodal_worker(run_dir: Path, source: Path, pages: list[dict], dpi: int) 
         started = time.monotonic()
         number = page["physical_page"]
         image_path = run_dir / "pages" / f"p{number:03d}.png"
+        attempts = []
         try:
             image_info = read_json(run_dir / "pages" / f"p{number:03d}-image.json")
-            encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
-            payload = {
-                "model": model,
-                "temperature": 0,
-                "messages": [{"role": "user", "content": [
-                    {"type": "text", "text": json.dumps(instruction, ensure_ascii=False)},
-                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
-                ]}],
-            }
-            response = requests.post(endpoint, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload, timeout=180)
-            if response.status_code >= 400:
-                raise RuntimeError(f"GLM HTTP {response.status_code}: {response.text[:300]}")
+            model_image_path = run_dir / "pages" / f"p{number:03d}-glm.jpg"
+            with Image.open(image_path) as image:
+                image.thumbnail((2560, 2560))
+                image.convert("RGB").save(model_image_path, quality=90)
+            encoded = base64.b64encode(model_image_path.read_bytes()).decode("ascii")
+            success = None
+            for provider in providers:
+                payload = {
+                    "model": model,
+                    "temperature": 0,
+                    "messages": [{"role": "user", "content": [
+                        {"type": "text", "text": json.dumps(instruction, ensure_ascii=False)},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}},
+                    ]}],
+                }
+                try:
+                    response = requests.post(provider["endpoint"], headers={"Authorization": f"Bearer {provider['key']}", "Content-Type": "application/json"}, json=payload, timeout=180)
+                    if response.status_code >= 400:
+                        detail = redact_credentials(response.text[:300], providers)
+                        attempts.append({"provider": provider["name"], "status": response.status_code, "error": detail})
+                        retryable = response.status_code in {401, 403, 408, 409, 425, 429, 500, 502, 503, 504} or any(word in detail.lower() for word in ("quota", "额度", "余额", "insufficient", "connection"))
+                        if retryable:
+                            continue
+                        raise RuntimeError(f"GLM HTTP {response.status_code}: {detail}")
+                    success = (provider, response)
+                    attempts.append({"provider": provider["name"], "status": response.status_code})
+                    break
+                except (requests.ConnectionError, requests.Timeout) as exc:
+                    attempts.append({"provider": provider["name"], "status": "connection_error", "error": redact_credentials(str(exc), providers)})
+                    continue
+            if success is None:
+                result = page_result("multimodal", page, "failed", [], started, error={"code": "all_glm_providers_failed", "request_sent": bool(attempts)}, attempts=attempts, model=model)
+                save_page_result(run_dir, result)
+                results.append(result)
+                continue
+            provider, response = success
             body = response.json()
             content = body["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                content = "".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in content)
             parsed = parse_model_json(content)
             with pymupdf.open(source) as document:
                 pdf_page = document[number - 1]
@@ -215,15 +271,16 @@ def multimodal_worker(run_dir: Path, source: Path, pages: list[dict], dpi: int) 
                         evidence = image_evidence(pdf_page, pixels, dpi)
                     else:
                         evidence = {"space": "pdf_pt_bl", "bbox": None, "coordinate_source": "render_estimated", "evidence_status": "missing"}
+                    evidence["crop_artifact"] = {"ref": f"pages/p{number:03d}.png", "sha256": image_info["sha256"]}
                     observations.append(observation("multimodal", page, index + 1, str(item.get("kind") or "other"), str(item.get("raw_text") or ""), evidence, {
-                        "component": model, "api": endpoint,
+                        "component": model, "provider": provider["name"], "api": provider["endpoint"],
                         "confidence": {"value": item.get("confidence"), "scale": "model_self_reported"},
                     }))
-                write_json(run_dir / "observations" / "multimodal" / f"p{number:03d}-raw.json", {"model": model, "content": content, "usage": body.get("usage")})
-                result = page_result("multimodal", page, "completed", observations, started, model=model, request_sent=True)
+                write_json(run_dir / "observations" / "multimodal" / f"p{number:03d}-raw.json", {"model": model, "provider": provider["name"], "content": content, "usage": body.get("usage")})
+                result = page_result("multimodal", page, "completed", observations, started, model=model, provider=provider["name"], request_sent=True, attempts=attempts)
         except Exception as exc:
-            message = str(exc).replace(key, "[redacted]")[:500]
-            result = page_result("multimodal", page, "failed", [], started, error={"type": type(exc).__name__, "message": message, "request_sent": True}, model=model)
+            message = redact_credentials(str(exc), providers)
+            result = page_result("multimodal", page, "failed", [], started, error={"type": type(exc).__name__, "message": message, "request_sent": bool(attempts)}, attempts=attempts, model=model)
         save_page_result(run_dir, result)
         results.append(result)
     return summarize_route("multimodal", results)
