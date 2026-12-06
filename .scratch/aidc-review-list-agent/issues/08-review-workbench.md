@@ -3,7 +3,7 @@
 Type: prototype
 Interaction: HITL
 Label: wayfinder:prototype
-Status: open
+Status: claimed
 Blocked by: 05
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Depends on: [首个端到端验证切片是什么](05-first-slice.md)
