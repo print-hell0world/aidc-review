@@ -10,7 +10,7 @@
 
 在新会话中提供以下指令即可恢复：
 
-> 继续 Wayfinder 地图 `.scratch/aidc-review-list-agent/map.md`。先读同目录 `HANDOFF.md`、根目录 `AGENTS.md` 和 `GLOSSARY.md`，按地图 frontier 和指挥分派选择下一票；owner 拍板，审图与清单 bot 是指挥，开发 agent 负责方案与实现。需要 owner 决定的问题由开发 agent 用 `grilling` 形成问题清单并报指挥，由指挥审核、转成大白话后转达 owner；开发 agent 不直接向 owner 提问并等待回答。每个会话只解决一票（研究票例外）。
+> 继续 Wayfinder 地图 `.scratch/aidc-review-list-agent/map.md`。先读同目录 `HANDOFF.md`、根目录 `AGENTS.md` 和 `GLOSSARY.md`，按地图 frontier 和指挥分派选择下一票；审图与清单 bot 是指挥，开发 agent 负责方案与实现。owner 休息期间，指挥获授权对必须拍板的问题当场决定：开发 agent 用 `grilling` 形成问题清单直接报指挥，不自行决定、不等 owner。指挥的每个决定记入 `.scratch/aidc-review-list-agent/commander-decisions.md`，包含时间、问题、决定、owner 既有意图依据和所涉提交号，并随相关提交入库；owner 回来后逐条复查。每个会话只解决一票（研究票例外）。
 
 地图是规范入口：[AIDC 审图与清单 Agent 路线探索](map.md)。当前仍处于**路线规划**，不是生产系统实施阶段。
 
