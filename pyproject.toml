@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aidc-review-prototype"
+version = "0.2.0"
+description = "Lightweight AIDC drawing review and equipment-list prototype"
+requires-python = ">=3.11"
+dependencies = [
+  "pymupdf>=2.2",
+  "pillow>=13.0",
+  "rapidocr_onnxruntime>=1.4.4",
+  "requests>=2.32",
+]
+
+[project.scripts]
+aidc-review = "aidc_review.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
