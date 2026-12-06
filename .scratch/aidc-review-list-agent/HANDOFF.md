@@ -1,7 +1,7 @@
 # AIDC 审图与清单 Agent：交接与重启规划
 
 > 交接日期：2026-12-06  
-> 当前状态：**首个验证切片已完成；等待指挥按地图 frontier 分派下一票**
+> 当前状态：**轻量化原型第 1–5 步已完成；图签与目录已跑通；设备标签 round 8 已完成并停止新增轮次**
 > 主工作区：`/home/hengyi/project/explore/3D`  
 > 主分支：`main`  
 > 交接前主分支提交：`75b665e`；交接文档提交以 `git log -1` 为准。
@@ -12,7 +12,7 @@
 
 > 继续 Wayfinder 地图 `.scratch/aidc-review-list-agent/map.md`。先读同目录 `HANDOFF.md`、根目录 `AGENTS.md` 和 `GLOSSARY.md`，按地图 frontier 和指挥分派选择下一票；审图与清单 bot 是指挥，开发 agent 负责方案与实现。owner 休息期间，指挥获授权对必须拍板的问题当场决定：开发 agent 用 `grilling` 形成问题清单直接报指挥，不自行决定、不等 owner。指挥的每个决定记入 `.scratch/aidc-review-list-agent/commander-decisions.md`，包含时间、问题、决定、owner 既有意图依据和所涉提交号，并随相关提交入库；owner 回来后逐条复查。每个会话只解决一票（研究票例外）。
 
-地图是规范入口：[AIDC 审图与清单 Agent 路线探索](map.md)。当前仍处于**路线规划**，不是生产系统实施阶段。
+地图是规范入口：[AIDC 审图与清单 Agent 路线探索](map.md)。路线规格已经收口，当前处于**公开语料轻量化原型阶段**，不是生产系统实施阶段。
 
 ## 2. 当前目的地与暂停点
 
@@ -25,7 +25,30 @@
 - 真实项目数据和部署关卡；
 - 未决风险及停止条件。
 
-四项 AFK 研究和《首个端到端验证切片是什么》均已完成并登记到主分支。后续 HITL 决策由开发 agent 先形成方案与问题清单，经审图与清单 bot 审核并转达 owner，开发 agent 不直接访谈 owner。
+四项 AFK 研究和《首个端到端验证切片是什么》均已完成并登记到主分支。owner 休息期间，后续 HITL 问题由开发 agent 先形成方案与问题清单并直接报指挥，由指挥在授权范围内决定并登记；开发 agent 不自行决定、不等待 owner。
+
+## 2.1 原型阶段交接（2026-12-07）
+
+### 怎么跑
+
+- 先读根目录 `README.md` 和 `.scratch/aidc-review-list-agent/spec.md`；启动统一使用 `uv run python -m aidc_review <command>`。
+- `prepare`：冻结文件哈希、页面几何、页面职责和轮次；`run`：原生／OCR／GLM 三路并行；`assemble`：三层结果与指纹；`check`：目录、边界、对账和资料不足；`serve`：本地工作台。
+- `title-region` 与 `title-integrate`：图签区 DPI／旋转对照及字段并入；`system-region`：页 17、22 的设备区对照；`round8-labels`：候选框与固定明细块的最后一轮设备标签实验。
+- 运行资产默认在 `/tmp/opencode/aidc-prototype-runs/`、`/tmp/opencode/aidc-title-region-2026-12-07/`、`/tmp/opencode/aidc-system-region-2026-12-07/` 和 `/tmp/opencode/aidc-round8-2026-12-07/`；PDF、密钥、baseURL 和大型图像不入库。
+- GLM 凭据只由临时启动器从授权配置读取并注入进程环境，不写日志或报告；不要把临时启动器当成仓库外的长期秘密存储。
+
+### 做到哪
+
+- 规格已收口，第 1–5 步原型已实现；三路观察、三层 JSON、坐标与指纹、确定性规则、三栏工作台、人工门、审计和导出均已实现。
+- 四张练习页图签四字段均读对，目录—图签检查全部 `satisfied`，字段与证据已进入 `result.json`。
+- round 8 已完成：固定明细块在 288／360dpi 读对四个目标标签和 3150kVA，OCR 候选小块中 OCR 与 GLM 均读对目标文字；OCR 证据正确，GLM 无有效 bbox。整系统区无候选和低 DPI 误读均保留，之后停止新增设备标签轮次。
+- 当前练习仍不是生产可用或跨项目泛化证据，真实项目关卡保持关闭。
+
+### 下一步
+
+- round 8 已收口，不再新增设备标签读图轮次；对比页同时保留整系统区无候选、低 DPI 误读、attempt 1 程序错误和小块成功。
+- 第 6 步等 owner 安排两位工程师独立建真值、仲裁及首次正式运行签字人；不要自行启动锁定集。
+- 真实项目接入前的安全与部署边界由 owner 回来后决定；指挥决定继续追加到 `commander-decisions.md`。
 
 ## 3. 仓库、分支与 worktree
 
