@@ -53,3 +53,9 @@ def read_jsonl(path: str | Path) -> list[Any]:
     if not source.exists():
         return []
     return [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def write_jsonl(path: str | Path, values: list[Any]) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"".join(canonical_bytes(value) + b"\n" for value in values))
