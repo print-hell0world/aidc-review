@@ -32,7 +32,7 @@ Label: wayfinder:map
 - [真实项目评测数据与授权是否可用](issues/06-evaluation-data-access.md)：当前无其他真实项目数据，仅以公开六卷开展技术穿刺；不宣称生产可用或跨项目泛化，真实项目评测与授权关卡保持关闭，开启时点由 owner 后续决定。
 - [真实项目的数据安全与部署边界是什么](issues/07-security-deployment.md)：owner 决定当前不纳入安全问题，轻量化原型优先；安全与部署边界在真实项目数据接入前再定，先前八项推荐仅作日后参考，不构成决定。
 - [审查工作台如何支持专业复核](issues/08-review-workbench.md)：默认采用三栏证据工作台，覆盖证据定位、候选接受／修改／驳回／补件、四道人工门、覆盖范围与导出；三方案单文件原型保存在 `prototype/08-review-workbench` 分支。
-- [首版混合技术路线如何组合](issues/09-hybrid-route.md)：采用本地单进程 Python、Poppler／OCR、可选单一多模态观察适配器、确定性实体对账与显式状态机；使用三层 JSON 和追加式审计，核心闭环不依赖外部 API，不采用多 Agent、CAD／BIM 或向量／图数据库。
+- [首版混合技术路线如何组合](issues/09-hybrid-route.md)：采用本地单进程 Python，原生解析、本地 OCR、`glm-5.3-flash` 三路线同页并行并统一落盘、分账评测；确定性实体对账、显式状态机、三层 JSON 和追加式审计保持不变，不采用多 Agent、CAD／BIM 或向量／图数据库，密钥仅走环境变量。
 - [路线规格是否足以进入原型验证](issues/10-route-spec-gate.md)：路线规格已收口，可进入本地轻量化可执行原型建设；首个切片、混合路线、工作台、双人真值、全轮次报告与停止条件已明确，真实项目、量化阈值和扩展决策继续关闭或后置。
 
 ## Not yet specified
