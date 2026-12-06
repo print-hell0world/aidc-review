@@ -8,6 +8,7 @@ Label: wayfinder:map
 
 ## Notes
 
+- 暂停与恢复入口：[交接与重启规划](HANDOFF.md)；新会话先读该文件。
 - 领域语言以根目录 `GLOSSARY.md` 为准；术语变化时调用 `domain-modeling`。各票按 `Type` 调用 `research`、`grilling` 或 `prototype`。
 - 规划优先：除研究资料与用于决策的原型外，不在本地图内实施生产系统。
 - 参考图库：<https://ccs.huaweicloud.com/ierp/index/3dDataCenterDesignDrawings.html>。入口标称“概要设计”的六卷公开图纸只作为参考语料，不视为华为设计规范或具有代表性的生产评测集；图签与备注显示的设计阶段、用途和出图范围并不完全一致，必须逐 **图包** 确认。
