@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse, urlunparse
 
 import pymupdf
 import requests
@@ -168,6 +169,9 @@ def glm_providers() -> list[dict]:
 
 def normalize_endpoint(base: str) -> str:
     base = base.rstrip("/")
+    parsed = urlparse(base)
+    if parsed.hostname in {"open.bigmodel.cn", "www.open.bigmodel.cn"} and not parsed.path.endswith("/api/paas/v4/chat/completions"):
+        base = urlunparse((parsed.scheme or "https", parsed.netloc, "/api/paas/v4", "", "", ""))
     return base if base.endswith("/chat/completions") else base + "/chat/completions"
 
 
@@ -240,7 +244,7 @@ def multimodal_worker(run_dir: Path, source: Path, pages: list[dict], dpi: int) 
                     if response.status_code >= 400:
                         detail = redact_credentials(response.text[:300], providers)
                         attempts.append({"provider": provider["name"], "status": response.status_code, "error": detail})
-                        retryable = response.status_code in {401, 403, 408, 409, 425, 429, 500, 502, 503, 504} or any(word in detail.lower() for word in ("quota", "额度", "余额", "insufficient", "connection"))
+                        retryable = response.status_code in {401, 403, 404, 408, 409, 425, 429, 500, 502, 503, 504} or any(word in detail.lower() for word in ("quota", "额度", "余额", "insufficient", "connection"))
                         if retryable:
                             continue
                         raise RuntimeError(f"GLM HTTP {response.status_code}: {detail}")
@@ -273,7 +277,7 @@ def multimodal_worker(run_dir: Path, source: Path, pages: list[dict], dpi: int) 
                         evidence = {"space": "pdf_pt_bl", "bbox": None, "coordinate_source": "render_estimated", "evidence_status": "missing"}
                     evidence["crop_artifact"] = {"ref": f"pages/p{number:03d}.png", "sha256": image_info["sha256"]}
                     observations.append(observation("multimodal", page, index + 1, str(item.get("kind") or "other"), str(item.get("raw_text") or ""), evidence, {
-                        "component": model, "provider": provider["name"], "api": provider["endpoint"],
+                        "component": model, "provider": provider["name"],
                         "confidence": {"value": item.get("confidence"), "scale": "model_self_reported"},
                     }))
                 write_json(run_dir / "observations" / "multimodal" / f"p{number:03d}-raw.json", {"model": model, "provider": provider["name"], "content": content, "usage": body.get("usage")})

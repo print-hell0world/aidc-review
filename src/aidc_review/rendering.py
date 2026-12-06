@@ -62,3 +62,17 @@ def image_evidence(page: pymupdf.Page, bbox_pixels: list[float], dpi: int) -> di
         unrotated = pymupdf.Point(x * scale, y * scale) * derotate
         points.append((unrotated.x, unrotated.y))
     return _pdf_bbox_from_unrotated_top_left(page, points, "render_estimated", "render-derotate-v1")
+
+
+def pdf_bbox_to_image(page: pymupdf.Page, bbox: list[float], dpi: int) -> list[float]:
+    """Map final PDF-bottom-left evidence back to displayed pixels for review."""
+    crop = page.cropbox
+    scale = dpi / 72.0
+    points = []
+    for x, y_bl in [(bbox[0], bbox[1]), (bbox[2], bbox[3])]:
+        unrotated = pymupdf.Point(x + crop.x0, crop.y0 + crop.height - y_bl)
+        rotated = unrotated * page.rotation_matrix
+        points.append((rotated.x * scale, rotated.y * scale))
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return [min(xs), min(ys), max(xs), max(ys)]

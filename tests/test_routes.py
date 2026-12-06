@@ -23,6 +23,7 @@ class RouteTests(unittest.TestCase):
 
     def test_endpoint_normalization(self):
         self.assertEqual(normalize_endpoint("https://example.test/v1/"), "https://example.test/v1/chat/completions")
+        self.assertEqual(normalize_endpoint("https://open.bigmodel.cn/v1"), "https://open.bigmodel.cn/api/paas/v4/chat/completions")
 
 
 if __name__ == "__main__":
