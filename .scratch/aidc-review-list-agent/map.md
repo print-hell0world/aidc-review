@@ -10,7 +10,7 @@ Label: wayfinder:map
 
 - 领域语言以根目录 `GLOSSARY.md` 为准；术语变化时调用 `domain-modeling`。各票按 `Type` 调用 `research`、`grilling` 或 `prototype`。
 - 规划优先：除研究资料与用于决策的原型外，不在本地图内实施生产系统。
-- 参考图库：<https://ccs.huaweicloud.com/ierp/index/3dDataCenterDesignDrawings.html>。六卷公开概要设计图只作为参考语料，不视为华为设计规范或具有代表性的生产评测集。
+- 参考图库：<https://ccs.huaweicloud.com/ierp/index/3dDataCenterDesignDrawings.html>。入口标称“概要设计”的六卷公开图纸只作为参考语料，不视为华为设计规范或具有代表性的生产评测集；图签与备注显示的设计阶段、用途和出图范围并不完全一致，必须逐 **图包** 确认。
 - 首阶段六专业统一接入，强电与暖通动力深入验证；其余专业先做基础提取和跨专业对账。
 - 输出区分为 **审图问题单**、**设备材料清单** 与 **工程量清单（BOQ）**；首阶段不承诺施工级 BOQ、计价或招标文件。
 - 首要用户是专业工程师／复核负责人。系统必须呈现 **证据链** 与 **检查覆盖范围**，关键结果由人确认。
@@ -24,6 +24,7 @@ Label: wayfinder:map
 
 - [如何建立可信的分层评测与人工真值](issues/04-evaluation-truth.md)：采用六层独立指标、双人独立建真值与仲裁、项目谱系隔离及公开／真实数据分账；当前只定义评测协议，不设置生产验收阈值。
 - [哪些图纸理解与清单提取路线值得对照](issues/03-extraction-routes.md)：在统一观察与证据协议下对照确定性解析、OCR／视觉、多模态直取和结构化混合四路线；混合路线仅优先验证，编排先比较状态机与有界单 Agent，不预设多 Agent。
+- [参考图库能支持哪些审图与清单任务](issues/01-reference-drawings.md)：六卷共 300 页且可公开直取，但文本层普遍不可靠、图包与设计阶段需逐包确认；适合证据可追溯的一致性审查和页域受限的设备材料提取，不直接支持施工级 BOQ 或自动合规结论。
 
 ## Not yet specified
 
