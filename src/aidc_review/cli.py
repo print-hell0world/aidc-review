@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 
 from .artifacts import add_assemble_parser
+from .checks import add_check_parser
 from .manifest import add_prepare_parser
 from .routes import add_run_parser
 
@@ -13,6 +14,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_prepare_parser(subparsers)
     add_run_parser(subparsers)
     add_assemble_parser(subparsers)
+    add_check_parser(subparsers)
     return parser
 
 
