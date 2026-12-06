@@ -3,7 +3,7 @@
 Type: grilling
 Interaction: HITL
 Label: wayfinder:grilling
-Status: open
+Status: claimed
 Blocked by: 01, 02, 03, 04
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Depends on: [参考图库能支持哪些审图与清单任务](01-reference-drawings.md), [首阶段有哪些可信且可执行的审查依据](02-review-rules.md), [哪些图纸理解与清单提取路线值得对照](03-extraction-routes.md), [如何建立可信的分层评测与人工真值](04-evaluation-truth.md)
