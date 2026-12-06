@@ -7,6 +7,8 @@ Status: open
 Blocked by:
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Informs: [首个端到端验证切片是什么](05-first-slice.md)
+Research branch: research/04-evaluation-truth
+Research worktree: .worktrees/04-evaluation-truth
 Research asset: [评测与真值调查](../assets/research/04-evaluation-truth.md)
 
 ## Question

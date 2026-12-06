@@ -7,6 +7,8 @@ Status: open
 Blocked by:
 Parent: [AIDC 审图与清单 Agent 路线探索](../map.md)
 Informs: [首个端到端验证切片是什么](05-first-slice.md), [首版混合技术路线如何组合](09-hybrid-route.md)
+Research branch: research/03-extraction-routes
+Research worktree: .worktrees/03-extraction-routes
 Research asset: [提取路线调查](../assets/research/03-extraction-routes.md)
 
 ## Question
