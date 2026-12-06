@@ -65,6 +65,33 @@ uv run python -m aidc_review serve \
 
 打开 <http://127.0.0.1:8765>。工作台提供三路状态、三栏证据视图、候选操作、四个人工门、追加式审计和 JSON／CSV 导出。本地服务没有生产安全能力，不用于真实项目。
 
+## 图签与目录并入
+
+```bash
+uv run python -m aidc_review title-region \
+  --pdf /tmp/opencode/05-strong-current-facts/3D-data-center-design-draw-strong-current.pdf \
+  --output-dir /tmp/opencode/aidc-title-region-2026-12-07/round-1
+
+uv run python -m aidc_review title-integrate \
+  --run-dir /tmp/opencode/aidc-prototype-runs/practice-three-routes/round-7 \
+  --experiment-dir /tmp/opencode/aidc-title-region-2026-12-07/round-1
+
+uv run python -m aidc_review check \
+  --run-dir /tmp/opencode/aidc-prototype-runs/practice-three-routes/round-7
+```
+
+图签步骤按旋转分流并按页型选择 DPI，四字段及证据进入 `title-fields.json` 和 `result.json`；目录—图签规则在工作台“图签与目录”页显示。
+
+## 系统设备区对照
+
+```bash
+uv run python -m aidc_review system-region \
+  --pdf /tmp/opencode/05-strong-current-facts/3D-data-center-design-draw-strong-current.pdf \
+  --output-dir /tmp/opencode/aidc-system-region-2026-12-07/round-1
+```
+
+仅练习页 17、22，OCR 与 GLM 候选按直接图面标签精确核对，不自动归并或升级问题。
+
 ## 练习结果
 
 见 `.scratch/aidc-review-list-agent/assets/prototype-practice-2026-12-07.md`。所有轮次（包括启动失败和路线失败）均保留并报告；观察数量不代表识别准确率。
