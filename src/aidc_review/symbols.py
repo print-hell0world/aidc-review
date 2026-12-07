@@ -103,6 +103,7 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
         ys, xs = np.where(matched >= threshold)
         h, w = scaled.shape[:2]
         for y, x in zip(ys, xs):
+            x, y = int(x), int(y)
             bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
             candidates.append({"kind": "ups", "bbox": bbox, "score": float(matched[y, x]), "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
     return non_max_suppression(candidates)
