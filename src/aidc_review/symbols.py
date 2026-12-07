@@ -94,7 +94,7 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
     gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
     template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
     candidates = []
-    for scale in (0.85, 0.95, 1.0, 1.05, 1.15):
+    for scale in (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15):
         scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         if scaled.shape[0] >= gray.shape[0] or scaled.shape[1] >= gray.shape[1]:
             continue
