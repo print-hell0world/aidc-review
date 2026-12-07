@@ -181,7 +181,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
             center_y = (rect.y0 + rect.y1) / 2
             if box[0] <= center_x <= box[2] and box[1] <= center_y <= box[3]:
                 score += 1
-        candidates.append({"name": name, "box": box, "score": score})
+        candidates.append({"name": name, "box": tuple(int(value) for value in box), "score": score})
     best = max(candidates, key=lambda item: item["score"])
     return best
 
