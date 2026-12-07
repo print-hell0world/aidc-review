@@ -12,6 +12,18 @@ def agreement_sample(candidates: list[dict], limit: int = 5) -> list[dict]:
     return sorted(candidates, key=lambda item: item["bbox"][0])[:limit]
 
 
+def fallback_summary(result: dict | None) -> str:
+    if not result:
+        return "未调用"
+    candidates = [item for item in result.get("observations", []) if "UPS" in item["raw_text"].upper()]
+    if not candidates:
+        return "无 UPS 候选"
+    sample = "；".join(sorted({item["raw_text"] for item in candidates}))
+    return f"{len(candidates)} 个文字候选（{sample}）；坐标缺失或无效"
+
+    return sorted(candidates, key=lambda item: item["bbox"][0])[:limit]
+
+
 def build_spot_check_rows(results: dict, fallback: dict) -> list[dict]:
     rows = []
     for number in sorted(results, key=int):
@@ -86,6 +98,18 @@ def write_symbol_reports(input_arg: str, fallback_arg: str, output_arg: str) -> 
         verdict = "数量一致，仍需抽查" if result["vector_count"] == result["render_count"] else "R1 不足／结构差异，需全组抽查"
         lines.append(f"| {number} | {result['vector_count']} | {result['render_count']} | {count} | {verdict} |")
     lines += [
+        "",
+        "## R3 补充实际输出",
+        "",
+        "| 页 | R3 结果 |",
+        "|---:|---|",
+    ]
+    for number in sorted(results, key=int):
+        fallback_result = fallback.get(number) or fallback.get(str(number))
+        lines.append(f"| {number} | {fallback_summary(fallback_result)} |")
+    lines += [
+        "",
+        "R3 在页 17、22 返回的 UPS 容量分别为 50／60kVA，与图面 UPS/600kVA 不符；页 19 无输出，页 21 无 UPS 候选。所有补充均不得用于补齐清单。",
         "",
         "## 结论边界",
         "",
