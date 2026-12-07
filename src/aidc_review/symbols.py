@@ -138,8 +138,43 @@ def _inside_detail(bbox: list[float], detail_box: tuple[int, int, int, int]) -> 
     return detail_box[0] <= center_x <= detail_box[2] and detail_box[1] <= center_y <= detail_box[3]
 
 
+def run_symbol_fallback(args: argparse.Namespace) -> dict:
+    from .system_region import glm_system
+
+    source = Path(args.pdf).resolve()
+    output = Path(args.output_dir).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    results = {}
+    with pymupdf.open(source) as document:
+        for number in args.pages:
+            if number not in range(17, 23):
+                raise ValueError("fallback is limited to development pages 17–22")
+            page = document[number - 1]
+            pixmap = page.get_pixmap(dpi=150, alpha=False)
+            full = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+            detail_box = crop_box_from_relative(full.width, full.height)
+            detail = full.crop(detail_box)
+            image_path = output / f"p{number:03d}-fallback-detail.png"
+            detail.save(image_path)
+            result = glm_system(image_path, page, detail_box, 150)
+            result["ups_label_candidates"] = [item["raw_text"] for item in result.get("observations", []) if "UPS" in item["raw_text"].upper()]
+            write_json(output / f"p{number:03d}-fallback-glm.json", result)
+            results[number] = result
+    write_json(output / "fallback-results.json", results)
+    return results
+
+
+def add_symbol_fallback_parser(subparsers) -> None:
+    parser = subparsers.add_parser("symbols-fallback", help="call GLM only on failed vector-UPS detail crops")
+    parser.add_argument("--pdf", required=True)
+    parser.add_argument("--pages", nargs="+", type=int, required=True)
+    parser.add_argument("--output-dir", required=True)
+    parser.set_defaults(handler=lambda args: print(run_symbol_fallback(args)))
+
+
 def add_symbol_parser(subparsers) -> None:
     parser = subparsers.add_parser("symbols", help="compare vector and rendered UPS glyph readers on development pages")
     parser.add_argument("--pdf", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.set_defaults(handler=lambda args: print(run_symbol_experiment(args)))
+    add_symbol_fallback_parser(subparsers)
