@@ -10,6 +10,7 @@ from .routes import add_run_parser
 from .round8_labels import add_round8_parser
 from .server import add_serve_parser
 from .symbols import add_symbol_parser
+from .symbol_report import add_symbol_report_parser
 from .system_region import add_system_region_parser
 from .title_region import add_title_integrate_parser, add_title_region_parser
 
@@ -28,6 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_round8_parser(subparsers)
     add_equipment_integrate_parser(subparsers)
     add_symbol_parser(subparsers)
+    add_symbol_report_parser(subparsers)
     return parser
 
 
