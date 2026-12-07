@@ -20,7 +20,7 @@ def is_material_text(text: str) -> bool:
 def busbar_observations(page: pymupdf.Page) -> list[dict]:
     observations = []
     seen = set()
-    for drawing in page.get_drawings():
+    for drawing in page.get_cdrawings():
         rect = drawing["rect"]
         length = max(rect.width, rect.height)
         if length < 50:
@@ -39,7 +39,7 @@ def busbar_observations(page: pymupdf.Page) -> list[dict]:
     return sorted(observations, key=lambda item: item["length_pt"], reverse=True)
 
 
-def material_observations(engine: RapidOCR, page: pymupdf.Page, dpi: int = 150) -> list[dict]:
+def material_observations(engine: RapidOCR, page: pymupdf.Page, dpi: int = 120) -> list[dict]:
     image_path = Path(f"/tmp/opencode/aidc-relations-p{page.number + 1:03d}.png")
     image_path.parent.mkdir(parents=True, exist_ok=True)
     pixmap = page.get_pixmap(dpi=dpi, alpha=False)

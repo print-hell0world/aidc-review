@@ -168,6 +168,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
     """Select a content-rich half without depending on a fixed page-side template."""
     candidates = []
     width, height = page.cropbox.width, page.cropbox.height
+    drawings = page.get_cdrawings()
     for name, box in (
         ("left_half", (0, 0, width / 2, height)),
         ("right_half", (width / 2, 0, width, height)),
@@ -175,7 +176,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
         ("right_two_thirds", (width / 3, 0, width, height)),
     ):
         score = 0
-        for drawing in page.get_drawings():
+        for drawing in drawings:
             rect = drawing["rect"]
             center_x = (rect.x0 + rect.x1) / 2
             center_y = (rect.y0 + rect.y1) / 2
@@ -184,6 +185,10 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
         candidates.append({"name": name, "box": tuple(int(value) for value in box), "score": score})
     best = max(candidates, key=lambda item: item["score"])
     return best
+
+
+def pdf_box_to_pixels(box: tuple[int, int, int, int], dpi: int) -> tuple[int, int, int, int]:
+    return tuple(int(round(value * dpi / 72.0)) for value in box)
 
 
 def run_auto_symbol_page(args: argparse.Namespace) -> dict:
@@ -198,15 +203,17 @@ def run_auto_symbol_page(args: argparse.Namespace) -> dict:
         location = locate_equipment_region(page)
         template_path = template_from_page(document[16], output / "ups-template.png")
         template = cv2.imread(str(template_path))
-        vector = vector_ups_candidates(page)
-        render = render_ups_candidates(page, template, 150, location["box"])
-        write_json(output / "auto-region-result.json", {"page": number, "location": location, "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
-        pixmap = page.get_pixmap(dpi=150, alpha=False)
+        dpi = 150
+        pixel_box = pdf_box_to_pixels(location["box"], dpi)
+        vector = [item for item in vector_ups_candidates(page) if _inside_detail(item["bbox"], location["box"])]
+        render = render_ups_candidates(page, template, dpi, pixel_box)
+        write_json(output / "auto-region-result.json", {"page": number, "location": {**location, "pixel_box": pixel_box}, "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
+        pixmap = page.get_pixmap(dpi=dpi, alpha=False)
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-        image.crop(location["box"]).save(output / "auto-region.png")
+        image.crop(pixel_box).save(output / "auto-region.png")
         if args.fallback:
             from .system_region import glm_system
-            fallback = glm_system(output / "auto-region.png", page, location["box"], 150)
+            fallback = glm_system(output / "auto-region.png", page, pixel_box, dpi)
             write_json(output / "auto-region-fallback.json", fallback)
             return {"location": location, "vector_count": len(vector), "render_count": len(render), "fallback": fallback}
     return {"location": location, "vector_count": len(vector), "render_count": len(render)}
