@@ -100,7 +100,15 @@ def glm_system(image_path: Path, page: pymupdf.Page, crop_box: tuple[int, int, i
                     evidence = {"space": "pdf_pt_bl", "bbox": None, "evidence_status": "missing_or_invalid"}
                 observations.append({"raw_text": str(item.get("raw_text") or ""), "evidence": evidence})
             texts = [item["raw_text"] for item in observations]
-            return {"route_id": "multimodal", "status": "completed", "provider": provider["name"], "model": model, "model_input_size": model_size, "observation_count": len(observations), "observations": observations, "evaluation": evaluate_system_texts(texts, SYSTEM_TRUTH[page.number + 1]), "attempts": attempts, "wall_time_ms": round((time.monotonic() - started) * 1000, 3)}
+            truth = SYSTEM_TRUTH.get(page.number + 1)
+            evaluation = evaluate_system_texts(texts, truth) if truth else {
+                "correct_tags": [],
+                "missed_tags": [],
+                "capacity_seen": False,
+                "wrong_or_unverified_tag_candidates": [],
+                "note": "no direct-truth mapping; candidate observations only",
+            }
+            return {"route_id": "multimodal", "status": "completed", "provider": provider["name"], "model": model, "model_input_size": model_size, "observation_count": len(observations), "observations": observations, "evaluation": evaluation, "attempts": attempts, "wall_time_ms": round((time.monotonic() - started) * 1000, 3)}
         except (requests.ConnectionError, requests.Timeout) as exc:
             attempts.append({"provider": provider["name"], "status": "connection_error", "error": redact_credentials(str(exc), providers)})
             continue
