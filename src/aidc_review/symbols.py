@@ -177,7 +177,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
     ):
         score = 0
         for drawing in drawings:
-            rect = drawing["rect"]
+            rect = pymupdf.Rect(drawing["rect"])
             center_x = (rect.x0 + rect.x1) / 2
             center_y = (rect.y0 + rect.y1) / 2
             if box[0] <= center_x <= box[2] and box[1] <= center_y <= box[3]:

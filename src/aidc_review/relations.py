@@ -21,7 +21,7 @@ def busbar_observations(page: pymupdf.Page) -> list[dict]:
     observations = []
     seen = set()
     for drawing in page.get_cdrawings():
-        rect = drawing["rect"]
+        rect = pymupdf.Rect(drawing["rect"])
         length = max(rect.width, rect.height)
         if length < 50:
             continue
