@@ -7,6 +7,7 @@ from .checks import add_check_parser
 from .equipment_step import add_equipment_integrate_parser
 from .manifest import add_prepare_parser
 from .routes import add_run_parser
+from .relations import add_relations_parser
 from .round8_labels import add_round8_parser
 from .server import add_serve_parser
 from .symbols import add_auto_symbol_parser, add_symbol_parser
@@ -29,6 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_round8_parser(subparsers)
     add_equipment_integrate_parser(subparsers)
     add_symbol_parser(subparsers)
+    add_relations_parser(subparsers)
     add_auto_symbol_parser(subparsers)
     add_symbol_report_parser(subparsers)
     return parser
