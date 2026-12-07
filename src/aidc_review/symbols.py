@@ -98,8 +98,8 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
         scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         if scaled.shape[0] >= gray.shape[0] or scaled.shape[1] >= gray.shape[1]:
             continue
-        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
-        threshold = 0.78 if scale == 1.0 else 0.74
+        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCORR_NORMED)
+        threshold = 0.65 if scale == 1.0 else 0.60
         ys, xs = np.where(matched >= threshold)
         h, w = scaled.shape[:2]
         for y, x in zip(ys, xs):
