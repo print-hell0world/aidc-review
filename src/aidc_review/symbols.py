@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import argparse
+import math
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pymupdf
+from PIL import Image
+
+from .io import write_json
+from .rendering import image_evidence
+from .round8_labels import DETAIL_RELATIVE_FULL, crop_box_from_relative
+
+EXPECTED_UPS_PER_DETAIL = 10
+
+
+def rect_key(rect: pymupdf.Rect) -> tuple:
+    return tuple(round(value, 2) for value in (rect.x0, rect.y0, rect.x1, rect.y1))
+
+
+def dedupe_rects(rects: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
+    unique = {}
+    for rect in rects:
+        unique.setdefault(rect_key(rect), rect)
+    return list(unique.values())
+
+
+def vector_ups_candidates(page: pymupdf.Page) -> list[dict]:
+    drawings = page.get_drawings()
+    candidates = []
+    for outer in drawings:
+        rect = outer["rect"]
+        if outer["type"] != "s" or not outer["items"] or outer["items"][0][0] != "qu":
+            continue
+        if not (16 <= rect.width <= 21 and 38 <= rect.height <= 47 and 0.36 <= rect.width / rect.height <= 0.53):
+            continue
+        inner_quads = []
+        for inner in drawings:
+            box = inner["rect"]
+            if inner["type"] != "s" or not inner["items"] or inner["items"][0][0] != "qu":
+                continue
+            if box.width > rect.width * 0.75 or box.height > rect.height * 0.45:
+                continue
+            if box.x0 >= rect.x0 and box.x1 <= rect.x1 and box.y0 >= rect.y0 and box.y1 <= rect.y0 + rect.height * 0.72:
+                inner_quads.append(inner)
+        if inner_quads:
+            candidates.append({"rect": rect, "inner_quads": inner_quads, "shape_score": 1.0})
+    deduped = dedupe_rects([item["rect"] for item in candidates])
+    result = []
+    for rect in deduped:
+        evidence = image_evidence(page, [rect.x0, rect.y0, rect.x1, rect.y1], 72)
+        result.append({"kind": "ups", "bbox": [rect.x0, rect.y0, rect.x1, rect.y1], "evidence": evidence})
+    return result
+
+
+def template_from_page(page: pymupdf.Page, output: Path) -> Path:
+    drawings = page.get_drawings()
+    reference = None
+    for drawing in drawings:
+        rect = drawing["rect"]
+        if abs(rect.x0 - 755.4) < 0.2 and abs(rect.y0 - 1179.28) < 0.2:
+            reference = rect
+            break
+    if reference is None:
+        raise ValueError("development UPS reference rectangle not found")
+    clip = pymupdf.Rect(reference.x0 - 1, reference.y0 - 1, reference.x1 + 1, reference.y1 + 1)
+    pixmap = page.get_pixmap(dpi=150, clip=clip, alpha=False)
+    image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output)
+    return output
+
+
+def non_max_suppression(candidates: list[dict], iou_threshold=0.2) -> list[dict]:
+    def iou(a, b):
+        x0, y0 = max(a["bbox"][0], b["bbox"][0]), max(a["bbox"][1], b["bbox"][1])
+        x1, y1 = min(a["bbox"][2], b["bbox"][2]), min(a["bbox"][3], b["bbox"][3])
+        inter = max(0, x1 - x0) * max(0, y1 - y0)
+        area = lambda r: (r[2] - r[0]) * (r[3] - r[1])
+        return inter / (area(a["bbox"]) + area(b["bbox"]) - inter) if inter else 0
+    result = []
+    for candidate in sorted(candidates, key=lambda item: item["score"], reverse=True):
+        if all(iou(candidate, existing) < iou_threshold for existing in result):
+            result.append(candidate)
+    return result
+
+
+def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int]) -> list[dict]:
+    pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+    full = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
+    region = full[detail_box[1]:detail_box[3], detail_box[0]:detail_box[2]]
+    gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
+    template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
+    candidates = []
+    for scale in (0.85, 0.95, 1.0, 1.05, 1.15):
+        scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        if scaled.shape[0] >= gray.shape[0] or scaled.shape[1] >= gray.shape[1]:
+            continue
+        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
+        threshold = 0.78 if scale == 1.0 else 0.74
+        ys, xs = np.where(matched >= threshold)
+        h, w = scaled.shape[:2]
+        for y, x in zip(ys, xs):
+            bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
+            candidates.append({"kind": "ups", "bbox": bbox, "score": float(matched[y, x]), "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+    return non_max_suppression(candidates)
+
+
+def run_symbol_experiment(args: argparse.Namespace) -> dict:
+    source = Path(args.pdf).resolve()
+    output = Path(args.output_dir).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    with pymupdf.open(source) as document:
+        template_path = template_from_page(document[16], output / "ups-template.png")
+        template = cv2.imread(str(template_path))
+        pages = {}
+        for number in range(17, 23):
+            page = document[number - 1]
+            with pymupdf.open(source) as _:
+                pass
+            pix = page.get_pixmap(dpi=150, alpha=False)
+            full = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            detail_box = crop_box_from_relative(full.width, full.height)
+            vector = [item for item in vector_ups_candidates(page) if _inside_detail(item["bbox"], detail_box)]
+            render = render_ups_candidates(page, template, 150, detail_box)
+            pages[number] = {"vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render}
+            write_json(output / f"p{number:03d}-symbols.json", pages[number])
+    write_json(output / "symbol-results.json", pages)
+    return pages
+
+
+def _inside_detail(bbox: list[float], detail_box: tuple[int, int, int, int]) -> bool:
+    center_x = (bbox[0] + bbox[2]) / 2
+    center_y = (bbox[1] + bbox[3]) / 2
+    return detail_box[0] <= center_x <= detail_box[2] and detail_box[1] <= center_y <= detail_box[3]
+
+
+def add_symbol_parser(subparsers) -> None:
+    parser = subparsers.add_parser("symbols", help="compare vector and rendered UPS glyph readers on development pages")
+    parser.add_argument("--pdf", required=True)
+    parser.add_argument("--output-dir", required=True)
+    parser.set_defaults(handler=lambda args: print(run_symbol_experiment(args)))
