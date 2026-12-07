@@ -1,0 +1,4 @@
+round_id,run_id,session_id,input_manifest_sha256,frozen_instruction_version,native_status,local_ocr_status,multimodal_status,native_observations,local_ocr_observations,multimodal_observations,failed_pages,invalid_json_pages,invalid_bbox_count,abstain_count,void_run,pre_signer,post_signer,report_path,notes
+1,,,,,,,,,,,,,,,,,,,
+2,,,,,,,,,,,,,,,,,,,
+3,,,,,,,,,,,,,,,,,,,

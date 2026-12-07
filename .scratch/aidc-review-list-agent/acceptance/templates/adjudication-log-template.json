@@ -1,0 +1,46 @@
+{
+  "schema_version": "aidc-adjudication-log/0.1",
+  "dataset_version": null,
+  "rule_pack_version": null,
+  "engineer_a": {
+    "annotator_id": null,
+    "submitted_at": null,
+    "artifact_sha256": null
+  },
+  "engineer_b": {
+    "annotator_id": null,
+    "submitted_at": null,
+    "artifact_sha256": null
+  },
+  "independence_checks": {
+    "no_answer_discussion_confirmed": null,
+    "no_old_fact_file_confirmed": null,
+    "no_model_output_confirmed": null,
+    "no_other_label_access_confirmed": null
+  },
+  "disagreements": [
+    {
+      "record_id": "D-001",
+      "object_type": null,
+      "field": null,
+      "engineer_a_value": null,
+      "engineer_b_value": null,
+      "final_value": null,
+      "decision": "pending",
+      "decision_reason": null,
+      "evidence_ids": [],
+      "remaining_uncertainty": null,
+      "arbitrator_id": null,
+      "arbitrated_at": null
+    }
+  ],
+  "frozen_truth": {
+    "version": null,
+    "frozen_at": null,
+    "sha256": null,
+    "remaining_cannot_determine": [],
+    "not_checked": [],
+    "not_applicable": []
+  },
+  "arbitrator_signature": null
+}

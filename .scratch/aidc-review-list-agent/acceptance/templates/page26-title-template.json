@@ -1,0 +1,37 @@
+{
+  "schema_version": "aidc-truth-page-title/0.1",
+  "record_id": "P026-TITLE",
+  "project_group": "public-reference",
+  "document_id": "strong-current",
+  "page_id": "strong-current:p026",
+  "physical_page": 26,
+  "titleblock": {
+    "sheet_no_raw": null,
+    "drawing_title_raw": null,
+    "subitem_raw": null,
+    "stage_raw": null,
+    "revision_raw": null,
+    "issue_date_raw": null
+  },
+  "page_type": null,
+  "boundary_to_page25": {
+    "same_package_as_page25": null,
+    "counts_toward_first_package_23_sheets": null,
+    "statement_raw": null,
+    "evidence_ids": []
+  },
+  "evidence": [],
+  "coordinate_space": "pdf_pt_bl",
+  "coordinate_source": null,
+  "origin_box": "cropbox",
+  "media_box": null,
+  "crop_box": null,
+  "rotation": null,
+  "render_dpi": null,
+  "render_transform": null,
+  "status": "not_checked",
+  "reason_code": null,
+  "annotator_id": null,
+  "annotated_at": null,
+  "comment": null
+}

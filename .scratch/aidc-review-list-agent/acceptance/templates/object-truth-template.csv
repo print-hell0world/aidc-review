@@ -1,0 +1,8 @@
+record_id,project_group,document_id,page_id,physical_page,sheet_no_raw,drawing_title_raw,subitem_raw,stage_raw,page_type,object_type,object_id,entity_name_raw,entity_tag_raw,spec_raw,quantity_raw,quantity_value,quantity_unit,quantity_kind,counting_scope,source_observation_kind,evidence_page_id,evidence_bbox_pdf_pt_bl,evidence_crop_ref,coordinate_source,origin_box,render_dpi,transform_id,status,reason_code,annotator_id,annotated_at,comment
+P002-OBJ-001,public-reference,strong-current,strong-current:p002,2,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P003-OBJ-001,public-reference,strong-current,strong-current:p003,3,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P004-OBJ-001,public-reference,strong-current,strong-current:p004,4,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P011-OBJ-001,public-reference,strong-current,strong-current:p011,11,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P016-OBJ-001,public-reference,strong-current,strong-current:p016,16,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P023-OBJ-001,public-reference,strong-current,strong-current:p023,23,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+P024-OBJ-001,public-reference,strong-current,strong-current:p024,24,,,,,,,,,,,,,,,,,,,,,,,,,,,,
