@@ -61,10 +61,11 @@ class RelationTests(unittest.TestCase):
     def test_native_material_text_becomes_an_observation_with_page_coordinates(self):
         doc = pymupdf.open()
         page = doc.new_page(width=600, height=400)
-        page.insert_text((100, 200), "GYCT-400x100", fontsize=10)
+        page.insert_text((100, 200), "GYCT- 400x100 WDZA-YJY", fontsize=10)
         page.insert_text((100, 240), "MLVR303-3A-TR17", fontsize=10)
         observations = native_material_observations(page)
-        self.assertEqual([item["raw_text"] for item in observations], ["GYCT-400x100"])
+        self.assertEqual([item["raw_text"] for item in observations], ["GYCT- 400x100 WDZA-YJY"])
+        self.assertEqual(observations[0]["readable_prefix"], "GYCT-")
         self.assertEqual(observations[0]["evidence"]["coordinate_source"], "native")
         x0, y0, x1, y1 = observations[0]["evidence"]["bbox"]
         self.assertTrue(90 < x0 < 110 and 150 < y0 < 200, observations[0]["evidence"]["bbox"])

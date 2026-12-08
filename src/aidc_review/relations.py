@@ -73,20 +73,36 @@ def material_observations(engine: RapidOCR, page: pymupdf.Page, image_path: Path
     return observations
 
 
+def readable_material_prefix(text: str) -> str | None:
+    upper = text.upper()
+    for keyword in MATERIAL_KEYWORDS:
+        if keyword in upper:
+            return keyword + ("-" if upper[keyword.index(keyword) + len(keyword):keyword.index(keyword) + len(keyword) + 1] == "-" else "")
+    return None
+
+
 def native_material_observations(page: pymupdf.Page) -> list[dict]:
-    observations = []
+    """One observation per native text line that contains a material keyword; the spec after a GYCT-/UPS prefix is usually an unmapped AutoCAD font."""
+    lines: dict[tuple, list] = {}
     for word in page.get_text("words", sort=False):
-        text = str(word[4])
+        lines.setdefault((word[5], word[6]), []).append(word)
+    observations = []
+    for words in lines.values():
+        words.sort(key=lambda word: word[0])
+        text = " ".join(str(word[4]) for word in words)
         if not is_material_text(text):
             continue
+        xs = [word[0] for word in words] + [word[2] for word in words]
+        ys = [word[1] for word in words] + [word[3] for word in words]
         observations.append({
             "kind": "native_material_text",
             "material": "cable_tray_or_cable",
             "raw_text": text,
+            "readable_prefix": readable_material_prefix(text),
             "device_candidate": False,
             "reason_code": "CABLE_TRAY_MATERIAL_ONLY",
             "confidence": None,
-            "evidence": native_evidence(page, list(word[:4])),
+            "evidence": native_evidence(page, [min(xs), min(ys), max(xs), max(ys)]),
         })
     return observations
 
