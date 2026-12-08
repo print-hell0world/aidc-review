@@ -28,8 +28,8 @@ def match_glyphs(vector: list[dict], render: list[dict], iou_threshold: float = 
     used = set()
     for candidate in render:
         best, best_iou = None, 0.0
-        for index, (anchor,) in enumerate(groups):
-            value = _iou(anchor["evidence"]["bbox"], candidate["evidence"]["bbox"])
+        for index, group in enumerate(groups):
+            value = _iou(group[0]["evidence"]["bbox"], candidate["evidence"]["bbox"])
             if value > best_iou:
                 best, best_iou = index, value
         if best is not None and best_iou >= iou_threshold:

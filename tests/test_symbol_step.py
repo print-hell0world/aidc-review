@@ -41,7 +41,8 @@ def _symbols_dir(tmp: Path) -> Path:
     pages = {
         17: {"vector_count_page": 2, "vector_count": 2, "render_count": 2,
              "vector": [{"kind": "ups", "bbox": [100, 100, 120, 140], "inner_count": 4, "evidence": _evidence(100, 100)}, {"kind": "ups", "bbox": [300, 100, 320, 140], "inner_count": 4, "evidence": _evidence(300, 100)}],
-             "render": [{"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.98, "scale": 1.0, "evidence": _evidence(101, 101)}],
+             "render": [{"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.98, "scale": 1.0, "evidence": _evidence(101, 101)},
+                        {"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.97, "scale": 1.0, "evidence": _evidence(301, 101)}],
              "clusters": [{"size_pt": [260, 90], "inner_count": 30, "count": 18, "sample_rect": [500, 500, 760, 590]}]},
         8: {"vector_count_page": 0, "vector_count": 0, "render_count": 0, "vector": [], "render": [], "clusters": [{"size_pt": [170, 280], "inner_count": 8, "count": 12, "sample_rect": [10, 10, 180, 290]}]},
     }
@@ -93,8 +94,8 @@ class IntegrateSymbolsTests(unittest.TestCase):
         self.assertTrue(all(item["status"] == "pending" and item["human_review"]["state"] == "pending" for item in items))
         self.assertEqual({item["name_raw"] for item in items}, {"UPS"})
         ups_entities = result["derived_entities"]
-        corroborated = next(e for e in ups_entities if len(e["member_observation_ids"]) == 2)
-        self.assertEqual(corroborated["physical_pages"], [17])
+        self.assertTrue(all(len(e["member_observation_ids"]) == 2 and e["corroborated_by_both_routes"] for e in ups_entities))
+        self.assertEqual(sorted(e["physical_pages"][0] for e in ups_entities), [17, 17])
         kinds = sorted({o["kind"] for o in result["source_observations"]})
         self.assertEqual(kinds, ["busbar_relation", "glyph_cluster_candidate", "material_observation", "ups_glyph_candidate", "ups_glyph_template_match"])
         self.assertTrue(all(o["route_id"] in ROUTE_IDS for o in result["source_observations"]))
