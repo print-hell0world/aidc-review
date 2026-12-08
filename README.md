@@ -130,10 +130,11 @@ uv run python -m aidc_review symbols --pdf $PDF --pages 17 18 19 20 21 22 --regi
   --output-dir .runs/review-2026-12-07/symbols/round-2-full
 ```
 
-- 只接受开发页；`--region detail`（17–22 的固定设备明细区）／`auto`（按页内容选区域，用于页 19 版式）／`full`（整页）。
-- R1 矢量：闭合外框 16–21 × 38–47pt、含内部闭合图形的 `ups` GlyphSpec；R2 渲染：页 17 参考图元的模板在 8 个缩放档上做 `TM_CCOEFF_NORMED`（阈值 0.74），只取局部极大值。
+- 只接受开发页；`--region detail`（17–22 的固定设备明细区）／`auto`（按页内容选区域，用于页 19 版式）／`full`（整页）；`--specs ups transformer breaker generator` 选择要跑的命名图元（默认全部）。
+- 命名图元（2026-12-08 票 12）：`ups`（闭合外框 16–21 × 38–47pt 含内部闭合图形）、`transformer`（上下相切的两个 6.6pt 贝塞尔圆，上圆内有三角）、`generator`（25–40pt 的多边形环内含更小的环）、`breaker`（导线上 1.2–2.8pt 的"×"记号，落在 260×90 的变压器—UPS 组框内才算 `in_group`）。
+- R1 是矢量形状特征；R2 是第二路：ups／transformer／generator 用页 17／22 参考图元切出的渲染模板（8 个缩放档 `TM_CCOEFF_NORMED`，阈值 0.74，只取局部极大值）；breaker 的"×"太小不能做模板，用组框 360dpi OCR 读到的相邻文字（KB／QF／AF／KA 等）作第二路。
 - 每页另输出复合图元簇（按 10pt 尺寸档与内部图形数分组），是跨设备类型的来源观察，不预设设备名称。
-- 结论边界：R1 缺省不证明无设备；R2 只到 UPS 图元候选来源，不到清单条目；两路数量相等不是真值。
+- 结论边界：R1 缺省不证明无设备；R2 只到图元候选来源，不到清单条目；两路数量相等不是真值；相邻文字只是旁证，不是设备身份。
 
 ### `symbols-auto-page` 与 `symbols-fallback`
 
@@ -164,7 +165,7 @@ uv run python -m aidc_review symbols-integrate \
 uv run python -m aidc_review serve --run-dir $RUNS/development-symbols/round-1-symbols --host 127.0.0.1 --port 8765
 ```
 
-R1 与 R2 候选按重叠（IoU ≥ 0.3）配成实体，两路都命中的 `corroborated_by_both_routes=true`；每个 UPS 图元实体生成一条 `pending` 候选条目（`counting_scope=glyph_candidate`），不读相邻容量文字。非 UPS 簇与关系观察只进观察层。四道人工门全部 `pending`。
+R1 与 R2 候选按重叠（IoU ≥ 0.3）配成实体：ups／transformer／generator 要两路都命中才成实体（`corroborated_by_both_routes=true`），breaker 要有相邻 OCR 文字才成实体；只有一路的候选留在观察层。每个图元实体生成一条 `pending` 候选条目（`name_raw` 为 UPS／transformer／generator／breaker，`counting_scope=glyph_candidate`，`spec_raw` 为相邻文字，未经核对）。非 UPS 簇与关系观察只进观察层。四道人工门全部 `pending`。
 
 ### `showcase`：带框裁图与清单
 
