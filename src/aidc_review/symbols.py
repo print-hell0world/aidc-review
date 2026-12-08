@@ -81,10 +81,29 @@ def non_max_suppression(candidates: list[dict], iou_threshold=0.2) -> list[dict]
         area = lambda r: (r[2] - r[0]) * (r[3] - r[1])
         return inter / (area(a["bbox"]) + area(b["bbox"]) - inter) if inter else 0
     result = []
+    kept_cells: dict[tuple[int, int], list[dict]] = {}
+    cell = max([max(c["bbox"][2] - c["bbox"][0], c["bbox"][3] - c["bbox"][1]) for c in candidates] or [1])
     for candidate in sorted(candidates, key=lambda item: item["score"], reverse=True):
-        if all(iou(candidate, existing) < iou_threshold for existing in result):
+        cx, cy = int(candidate["bbox"][0] // cell), int(candidate["bbox"][1] // cell)
+        neighbours = [kept for dx in (-1, 0, 1) for dy in (-1, 0, 1) for kept in kept_cells.get((cx + dx, cy + dy), [])]
+        if all(iou(candidate, existing) < iou_threshold for existing in neighbours):
             result.append(candidate)
+            kept_cells.setdefault((cx, cy), []).append(candidate)
     return result
+
+
+TEMPLATE_SCALES = (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15)
+TEMPLATE_THRESHOLD = 0.74
+TEMPLATE_PEAK_CAP = 5000
+
+
+def template_peaks(matched: np.ndarray, threshold: float, cap: int, radius: int) -> list[dict]:
+    """Keep only local maxima above the threshold, best first, never more than cap."""
+    kernel = np.ones((2 * radius + 1, 2 * radius + 1), dtype=np.uint8)
+    peaks = matched >= cv2.dilate(matched, kernel)
+    ys, xs = np.where(peaks & (matched >= threshold))
+    order = np.argsort(-matched[ys, xs], kind="stable")[:cap]
+    return [{"x": int(xs[i]), "y": int(ys[i]), "score": float(matched[ys[i], xs[i]])} for i in order]
 
 
 def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int]) -> list[dict]:
@@ -94,18 +113,17 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
     gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
     template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
     candidates = []
-    for scale in (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15):
+    for scale in TEMPLATE_SCALES:
         scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        if scaled.shape[0] >= gray.shape[0] or scaled.shape[1] >= gray.shape[1]:
-            continue
-        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCORR_NORMED)
-        threshold = 0.65 if scale == 1.0 else 0.60
-        ys, xs = np.where(matched >= threshold)
         h, w = scaled.shape[:2]
-        for y, x in zip(ys, xs):
-            x, y = int(x), int(y)
+        if h >= gray.shape[0] or w >= gray.shape[1]:
+            continue
+        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
+        radius = max(1, min(h, w) // 4)
+        for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
+            x, y = peak["x"], peak["y"]
             bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
-            candidates.append({"kind": "ups", "bbox": bbox, "score": float(matched[y, x]), "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+            candidates.append({"kind": "ups", "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
     return non_max_suppression(candidates)
 
 
