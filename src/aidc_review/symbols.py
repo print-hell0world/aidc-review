@@ -307,8 +307,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
                 score += 1
         candidates.append({"name": name, "box": tuple(int(value) for value in box), "score": score})
     best = max(candidates, key=lambda item: item["score"])
-    best["candidates"] = candidates
-    return best
+    return {**best, "candidates": [dict(candidate) for candidate in candidates]}
 
 
 def pdf_box_to_pixels(box: tuple[int, int, int, int], dpi: int) -> tuple[int, int, int, int]:
