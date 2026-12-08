@@ -16,7 +16,7 @@ import requests
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 
-from .config import DEFAULT_GLM_API_BASE, DEFAULT_MODEL, ROUTE_IDS
+from .config import RUNNABLE_MODES, DEFAULT_GLM_API_BASE, DEFAULT_MODEL, ROUTE_IDS
 from .io import append_jsonl, read_json, sha256_file, write_json
 from .rendering import image_evidence, native_evidence, render_page
 
@@ -304,8 +304,8 @@ def summarize_route(route: str, results: list[dict]) -> dict:
 def run_routes(run_dir_arg: str) -> dict:
     run_dir = Path(run_dir_arg).resolve()
     manifest = read_json(run_dir / "input-manifest.json")
-    if manifest["mode"] != "practice":
-        raise RuntimeError("only registered practice pages may run in this implementation; locked evaluation and boundary answer runs are disabled")
+    if manifest["mode"] not in RUNNABLE_MODES:
+        raise RuntimeError("only registered practice or development pages may run in this implementation; locked evaluation and boundary answer runs are disabled")
     source = Path(manifest["source"]["source_path"])
     pages = manifest["pages"]
     dpi = manifest["render_dpi"]

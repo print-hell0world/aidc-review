@@ -6,8 +6,10 @@ DEVELOPMENT_PAGES = tuple(range(5, 11)) + tuple(range(12, 16)) + tuple(range(17,
 LOCKED_PAGES = (2, 3, 4, 11, 16, 23, 24)
 BOUNDARY_PAGES = (23, 24, 25, 26)
 ROUTE_IDS = ("native", "local_ocr", "multimodal")
+RUNNABLE_MODES = ("practice", "development")
 PAGE_SETS = {
     "practice": PRACTICE_PAGES,
+    "development": DEVELOPMENT_PAGES,
     "locked": LOCKED_PAGES,
     "boundary": BOUNDARY_PAGES,
 }
