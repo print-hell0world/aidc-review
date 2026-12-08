@@ -1685,6 +1685,8 @@ def showcase_canvas(image: Image.Image):
 
 
 def build_showcase(builder: Builder, path: Path):
+    builder.showcase_count = 0
+    builder.named_batch = False
     placeholder_table = """
       <tr><td>变压器</td><td>系统图 17、22</td><td>既有基线：4 个目标编号形成 4 条待确认候选；不是完整清单。</td></tr>
       <tr><td>UPS（不间断电源）</td><td>系统图 17–22</td><td>既有基线：渲染模板路提供候选；数量与完整性仍待验收。</td></tr>
@@ -1704,6 +1706,11 @@ def build_showcase(builder: Builder, path: Path):
 
     data = read_json(path)
     items = showcase_items(data)
+    builder.showcase_count = len(items)
+    builder.named_batch = any(
+        isinstance(item, dict) and any(term in str(item.get("label", "")) for term in ("发电机", "断路器"))
+        for item in items
+    )
     rows = []
     figures = []
     for index, item in enumerate(items, 1):
@@ -1899,13 +1906,13 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
 <section class="section" id="generalize" data-stage="routes checks">
   <div class="section-head"><span class="section-no">05</span><div><h2>泛化进展：换设备、换页型、换版式</h2><p class="bridge">一个例子走通后，自然要追问：换设备、换页型、换版式还行不行？这正是泛化验证要回答的。</p></div></div>
   __SHOWCASE_LEAD__
-  <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路分账观察到工作台；12 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
+  <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路分账观察到工作台；__SHOWCASE_TOTAL__ 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
   <p>设备命名不能抢跑：变压器沿用 4 个已读对标签候选；其他 <span class="term">复合图元簇</span>仍是“按外框尺寸与内部闭合图形数分组的一堆形状”。</p>
-  <p>刚合入的 main 已加入变压器、发电机、断路器命名路线；但展示包尚未加入第二批结果，本页不把代码能力写成已完成识别。</p>
+  <p>刚合入的 main 已加入变压器、发电机、断路器命名路线；__NAMED_BATCH_NOTE__</p>
   <div class="table-wrap"><table><thead><tr><th>命名对象</th><th>第一路：矢量形状</th><th>第二路：旁证</th><th>当前展示状态</th></tr></thead><tbody>
-    <tr><td>变压器</td><td>上下相切的两个圆，上圆内有三角。</td><td>同版式渲染模板。</td><td>方法已进代码；第二批结果待填。</td></tr>
-    <tr><td>发电机</td><td>多边形环内还有更小的环。</td><td>同版式渲染模板。</td><td>方法已进代码；第二批结果待填。</td></tr>
-    <tr><td>断路器</td><td>导线上的小“×”，且落在设备组框内。</td><td>相邻 OCR 读到 KB／QF 等标签；文字只是旁证，不是设备身份。</td><td>方法已进代码；第二批结果待填。</td></tr>
+    <tr><td>变压器</td><td>上下相切的两个圆，上圆内有三角。</td><td>同版式渲染模板。</td><td>__NAMED_RESULT_STATUS__</td></tr>
+    <tr><td>发电机</td><td>多边形环内还有更小的环。</td><td>同版式渲染模板。</td><td>__NAMED_RESULT_STATUS__</td></tr>
+    <tr><td>断路器</td><td>导线上的小“×”，且落在设备组框内。</td><td>相邻 OCR 读到 KB／QF 等标签；文字只是旁证，不是设备身份。</td><td>__NAMED_RESULT_STATUS__</td></tr>
   </tbody></table></div>
   <div class="warning">__SHOWCASE_STATUS__</div>
   <p><span class="term">母线关系观察</span>是“此处有一条达到阈值的矢量长线”；<span class="term">桥架材料观察</span>是“此处有含桥架／电缆关键词的文字”。两者合计 22,179 条，只进入来源观察层，生成设备候选数均为 0。</p>
@@ -1917,9 +1924,9 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
     <tr><td>平面页的 UPS 图元与复合图元簇</td><td>两路 UPS 均为 0；每页 8–25 类簇</td><td>0 不证明平面页没有 UPS；簇未命名，不直接生成设备条目。</td></tr>
     <tr><td>三路运行状态</td><td>原生 5,959；OCR 370；GLM 0／blocked</td><td>新一轮 GLM 未运行；其他两路继续，状态没有伪装成成功。</td></tr>
   </tbody></table></div>
-  <h3>其余 11 张候选裁图 · 横向滑动查看</h3>
+  <h3>其余 __SHOWCASE_REMAINING__ 张候选裁图 · 横向滑动查看</h3>
   __SHOWCASE_FIGURES__
-  <h3>12 条展示记录：页码、路线、红框与一句说明</h3>
+  <h3>__SHOWCASE_TOTAL__ 条展示记录：页码、路线、红框与一句说明</h3>
   <div class="table-wrap"><table><thead><tr><th>展示对象</th><th>页面与路线</th><th>真实说明</th></tr></thead><tbody>
     __SHOWCASE_ROWS__
   </tbody></table></div>
@@ -1952,7 +1959,7 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
   <div class="section-head"><span class="section-no">07</span><div><h2>下一步：先验证，再验收，最后由人开真实项目关卡</h2><p class="bridge">边界说清楚后，下一步就不是继续堆功能，而是按关卡验证。</p></div></div>
   <figure data-figure="07-next-gates.jpg"><img src="%%IMG:07-next-gates.jpg%%" alt="三阶段示意图：泛化验证、双人真值限定验收、真实项目关卡及对应人员" loading="lazy"><figcaption><b>顺序不能反：</b>先知道换页型是否还能工作，再由两位工程师独立建真值并仲裁；真实项目何时进入，由负责人另作决定。</figcaption></figure>
   <div class="cards three">
-    <article class="card green"><h3>1 · 泛化验证</h3><p>重跑第二批变压器、发电机、断路器命名候选；再用图例符号作模板给平面页簇命名。</p><p>先过区域定位和证据回查，失败与误识别一起保留。</p></article>
+    <article class="card green"><h3>1 · 泛化验证</h3><p>核对变压器、发电机、断路器命名候选；再用图例符号作模板给平面页簇命名。</p><p>先过区域定位和证据回查，失败与误识别一起保留。</p></article>
     <article class="card blue"><h3>2 · 限定验收</h3><p>需要两位工程师各自独立建真值、一位仲裁人处理分歧，以及首次正式运行签字人。</p><p>随后才执行此前冻结、不参与调参的限定验收。</p></article>
     <article class="card orange"><h3>3 · 真实项目关卡</h3><p>由负责人决定是否、何时开启；届时重新确定授权、外部接口、数据安全与部署边界。</p><p>当前不替负责人预作决定。</p></article>
   </div>
@@ -1968,7 +1975,7 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
     <li>实现以代码为准：<code>src/aidc_review/routes.py</code>（三路并行与分路线落盘）、<code>artifacts.py</code>（三层结果、校验、指纹、CSV）、<code>checks.py</code>（确定性检查）、<code>server.py</code>（三栏工作台接口、四道人工门、审计导出）、<code>symbols.py</code>、<code>symbol_step.py</code>、<code>showcase.py</code> 与 <code>relations.py</code>。</li>
     <li>贯穿例子：<code>round-8-equipment/result.json</code>、<code>entities.jsonl</code>、<code>gates.json</code>、<code>exports/equipment-items.csv</code> 与 <code>result.sha256</code>。结果指纹为 <code>890f439c20fe50189d7083a6f4c6c398047752d7d90d922bc97359c39f8c41ac</code>。</li>
     <li>读图实例：<code>round-7/observations-native.jsonl</code>、<code>observations-local_ocr.jsonl</code>、<code>round-7/observations/multimodal/p017.json</code>（12-07 GLM）；<code>round-8/p017-*.json</code>；<code>title-region/round-1/p017-results.json</code>。新一轮路线状态见 <code>showcase/three-route-counts.json</code>。</li>
-    <li>泛化展示：<code>showcase/showcase.json</code> 及 12 张 JPG、<code>showcase/result.json</code>、<code>showcase/three-route-counts.json</code>；结果指纹为 <code>8d30690d19229a708192ccfeb94fa4942c569c959cbf0b0738f70effeae10be5</code>。所有裁图只来自允许的开发页，未读取或渲染任何锁定页。</li>
+    <li>泛化展示：<code>showcase/showcase.json</code> 及 __SHOWCASE_TOTAL__ 张 JPG、<code>showcase/result.json</code>、<code>showcase/three-route-counts.json</code>；结果指纹为 <code>8d30690d19229a708192ccfeb94fa4942c569c959cbf0b0738f70effeae10be5</code>。所有裁图只来自允许的开发页，未读取或渲染任何锁定页。</li>
   </ul></details>
   <details class="sources"><summary>逐张配图来源与文件大小</summary><ul>__IMAGE_SOURCE_ROWS__</ul></details>
   <p class="sticky-note">自包含单文件：CSS、JavaScript、字体与 JPEG 均已内嵌；无外部字体、脚本、图片或网络请求。窄屏可横向滑动表格、流水线与展示图廊。重新生成命令见同目录 <code>explainer-2026-12-08/generate_explainer.py</code> 文件头。</p>
@@ -2018,6 +2025,14 @@ def main():
         for name in sorted(builder.images)
     )
     page = HTML_TEMPLATE
+    total = getattr(builder, "showcase_count", 0)
+    named_batch = getattr(builder, "named_batch", False)
+    named_note = "展示包已加入命名候选，以下裁图与说明以 showcase.json 为准；仍是未核对候选，不等于双人真值。" if named_batch else "展示包尚未加入第二批结果，本页不把代码能力写成已完成识别。"
+    named_status = "展示包已含命名候选；见下表。" if named_batch else "方法已进代码；第二批结果待填。"
+    page = page.replace("__SHOWCASE_TOTAL__", str(total))
+    page = page.replace("__SHOWCASE_REMAINING__", str(max(0, total - 1)))
+    page = page.replace("__NAMED_BATCH_NOTE__", named_note)
+    page = page.replace("__NAMED_RESULT_STATUS__", named_status)
     page = page.replace("__SHOWCASE_LEAD__", lead)
     page = page.replace("__SHOWCASE_STATUS__", status)
     page = page.replace("__SHOWCASE_ROWS__", rows)
@@ -2030,7 +2045,7 @@ def main():
     page = page.replace("%%FONT%%", base64.b64encode(FONT_BYTES).decode("ascii"))
     for name, uri in builder.images.items():
         page = page.replace(f"%%IMG:{name}%%", uri)
-    leftovers = re.findall(r"%%IMG:[^%]+%%|__SHOWCASE_[A-Z_]+__|%%FONT(?:_SUPPLEMENT)?%%", page)
+    leftovers = re.findall(r"%%IMG:[^%]+%%|__SHOWCASE_[A-Z_]+__|__NAMED_[A-Z_]+__|%%FONT(?:_SUPPLEMENT)?%%", page)
     if leftovers:
         raise RuntimeError(f"unreplaced template markers: {leftovers}")
     encoded = page.encode("utf-8")
