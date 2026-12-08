@@ -32,7 +32,6 @@ class ShowcaseTests(unittest.TestCase):
                 bbox_bl = [100, 400 - 160, 140, 400 - 100]
                 image, box_px, _dpi = crop_with_box(page, bbox_bl, pad_pt=20, max_width=400)
                 self.assertLessEqual(image.width, 400)
-                self.assertEqual(image.format, "JPEG")
                 self.assertEqual(len(box_px), 4)
                 self.assertGreater(box_px[2], box_px[0])
                 inner = displayed_box(page, bbox_bl, dpi=72)
@@ -41,7 +40,9 @@ class ShowcaseTests(unittest.TestCase):
                 items = [{"id": "glyph-1", "page": 1, "label": "UPS 图元候选", "route": "native", "text": "", "bbox_pdf_pt_bl": bbox_bl, "note": "test"}]
                 summary = build_showcase(str(path), items, out, extras={"result.json": json.dumps({"ok": True})})
                 self.assertEqual(summary["item_count"], 1)
-                self.assertTrue((out / "glyph-1.jpg").exists())
+                with Image.open(out / "glyph-1.jpg") as saved:
+                    self.assertEqual(saved.format, "JPEG")
+                    self.assertLessEqual(saved.width, 400)
                 manifest = json.loads((out / "showcase.json").read_text(encoding="utf-8"))
                 self.assertEqual(manifest["items"][0]["file"], "glyph-1.jpg")
                 self.assertEqual(manifest["items"][0]["page"], 1)
