@@ -1768,7 +1768,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   <div class="wrap">
     <div class="kicker">AIDC-REVIEW · 给非专业读者的设计说明 · 2026-12-08</div>
     <h1>图纸怎样变成<br>可追溯的审图问题单与设备材料清单？</h1>
-    <p class="lead">aidc-review 是给专业工程师和复核负责人用的“审图清单智能体”原型：它整理候选、摆出证据，最后由人确认；12-07 贯通 4 条变压器候选，12-08 又在 16 个开发页形成 440 条待核对 UPS 图元候选。</p>
+    <p class="lead">aidc-review 是给专业工程师和复核负责人用的“审图清单智能体”原型：它整理候选、摆出证据，最后由人确认；12-07 贯通 4 条变压器候选，12-08 又在 16 个允许反复调试的开发页形成 440 条待核对 UPS（不间断电源）图元候选。</p>
     <div class="badges"><span class="badge">AIDC＝智算数据中心</span><span class="badge">公开图纸技术验证</span><span class="badge">不自动签审</span><span class="badge">离线单页，可双击打开</span></div>
     <figure data-figure="00-page17-overview.jpg">
       <img src="%%IMG:00-page17-overview.jpg%%" alt="第17页真实系统图，标出变压器编号容量证据框和图签区，右侧为对应放大裁图">
@@ -1794,8 +1794,8 @@ HTML_TEMPLATE = r"""<!doctype html>
   <div class="section-head"><span class="section-no">01</span><div><h2>要解决什么，又不做什么？</h2><p class="bridge">刚才看到的是一张系统图；真正要交付的不是“读懂”两个字，而是两类可追溯结果。</p></div></div>
   <figure data-figure="01-two-deliverables.jpg"><img src="%%IMG:01-two-deliverables.jpg%%" alt="从同一图签证据出发，箭头分别指向审图问题单和设备材料清单" loading="lazy"><figcaption><b>先看交付：</b>问题单回答“哪里需要人判断”，设备材料清单回答“图上有什么、在哪看到”。两者都不是模型一句话就定稿。</figcaption></figure>
   <div class="cards">
-    <article class="card blue"><h3>审图问题单</h3><p>是需要人工确认的图纸疑点集合。每项带问题描述、图纸位置、审查依据和确认状态。</p><p>本次为 0 条；“没发现”不等于设计已经通过。</p></article>
-    <article class="card green"><h3>设备材料清单</h3><p>是设备与材料的名称、规格、数量和图纸来源集合。每条都要能反查，不是只给一串名字。</p><p>贯穿例子有 4 条变压器候选；12-08 另有 440 条 UPS 图元候选，全部待确认。</p></article>
+    <article class="card blue"><h3>审图问题单</h3><p>是需要人工确认的图纸疑点集合。每项带问题描述、图纸位置、审查依据和确认状态。</p><p>贯穿的 round 8 结果中为 0 条；“没发现”不等于设计已经通过。</p></article>
+    <article class="card green"><h3>设备材料清单</h3><p>是设备与材料的名称、规格、数量和图纸来源集合。每条都要能反查，不是只给一串名字。</p><p>贯穿例子有 4 条变压器候选；12-08 另有 440 条图元候选，全部待确认。</p></article>
   </div>
   <h3>为什么难？</h3>
   <div class="cards three">
@@ -1811,7 +1811,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   <figure data-figure="02-source-observation.jpg"><img src="%%IMG:02-source-observation.jpg%%" alt="真实变压器裁图，绿框标编号、蓝框标容量，右侧列出页码路线坐标和不可变状态" loading="lazy"><figcaption><b>先看最小信息块：</b>每条“在哪看到了什么”都保留原文、页码、路线、证据框与状态。后面的实体、清单和问题，都不能丢掉这些来路。</figcaption></figure>
   <div class="flow" aria-label="完整流水线示意">
     <div class="step"><b>冻结输入</b>文件哈希、页码、页面职责、轮次</div><span class="arr">→</span>
-    <div class="step"><b>三路并行</b>原生解析 / 本机 OCR / 联网多模态</div><span class="arr">→</span>
+    <div class="step"><b>三路并行</b>原生解析 / 本机文字识别（OCR，图片识字）/ 联网多模态</div><span class="arr">→</span>
     <div class="step"><b>统一落盘</b>来源观察、统一坐标、证据框</div><span class="arr">→</span>
     <div class="step"><b>三层结果</b>观察 → 实体 → 清单 / 问题</div><span class="arr">→</span>
     <div class="step"><b>确定性检查</b>规则由程序执行，不由模型猜</div><span class="arr">→</span>
@@ -1841,7 +1841,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 </section>
 <section class="section" id="routes" data-stage="routes">
   <div class="section-head"><span class="section-no">03</span><div><h2>三条读图路，为什么一条也不能独用？</h2><p class="bridge">流水线里最容易翻车的是“读图”这一步，所以同一页要并排走三条路，各自记账。</p></div></div>
-  <figure data-figure="03-ocr-crop-dpi.jpg"><img src="%%IMG:03-ocr-crop-dpi.jpg%%" alt="第17页相同设备区在150和288两档清晰度下的真实OCR对比，标出右侧编号错读和读对" loading="lazy"><figcaption><b>先看最直观的翻车与修复：</b>第 17 页整页 OCR 没读对目标；切到设备明细块后，150 档仍把右侧首字母读成 H，288 档才读对两个目标编号。OCR（文字识别）就是把图片里的字读成文本。</figcaption></figure>
+  <figure data-figure="03-ocr-crop-dpi.jpg"><img src="%%IMG:03-ocr-crop-dpi.jpg%%" alt="第17页相同设备区在150和288两档清晰度下的真实OCR对比，标出右侧编号错读和读对" loading="lazy"><figcaption><b>先看最直观的翻车与修复：</b>第 17 页整页 OCR 没读对目标；切到设备明细块后，150 档仍把右侧首字母读成 H，288 档才读对两个目标编号。OCR（文字识别）就是把图片里的字读成文本；DPI 是每英寸渲染的点数，可理解为清晰度档位。</figcaption></figure>
   <div class="cards three">
     <article class="card route-card route-native"><h3>原生解析</h3><p><b>怎么工作：</b>直接拆 PDF 内已有文字、线条和页面信息。</p><p><b>擅长：</b>速度快，原生坐标和页面几何可重放。</p><p><b>第 17 页：</b>0 个现成文字，只有页面摘要和 37,273 条矢量路径。</p></article>
     <article class="card route-card route-ocr"><h3>本机 OCR</h3><p><b>怎么工作：</b>把页面渲染成图片，在本机识字并返回位置。</p><p><b>擅长：</b>区域切准后，文字和证据框都能回查。</p><p><b>第 17 页：</b>整页仅 11 段观察，还出现“机房模”等错字。</p></article>
@@ -1857,7 +1857,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   <figure data-figure="03-symbol-routes.jpg"><img src="%%IMG:03-symbol-routes.jpg%%" alt="第17页设备明细区中渲染模板路的十个UPS真实候选绿框" loading="lazy"><figcaption><b>绿框是真实候选：</b>渲染模板路在同版式、区域选对时找到 10 个 UPS 符号；它们仍需逐框核对，不能直接填入清单。</figcaption></figure>
   <div class="table-wrap"><table><thead><tr><th>符号路线</th><th>怎么工作</th><th>真实表现与翻车点</th><th>现在的位置</th></tr></thead><tbody>
     <tr><td>R1 · 矢量</td><td>找 PDF 外框与内部闭合图形的几何组合。</td><td>12-07 旧表偏低，实际是拿图纸点坐标直接比像素区域的单位错误；修复后 17–22 两路逐页相等。</td><td>可提供符号候选；缺省仍不能证明“没有”。</td></tr>
-    <tr><td>R2 · 渲染模板</td><td>把页面变图片，用同版式符号小图做模板匹配。</td><td>12-07 抽查 40 框均包住 UPS/600kVA 图元；12-08 新数量未逐框核对，模板换版式要重取。</td><td>区域选对、模板同版式时作候选来源。</td></tr>
+    <tr><td>R2 · 渲染模板</td><td>把页面变图片，用同版式符号小图做模板匹配。</td><td>12-07 抽查 40 框均包住 UPS/600kVA 图元；12-08 新数量未逐框核对，模板换版式要重取。</td><td>只作候选来源，不直接填入清单。</td></tr>
     <tr><td>R3 · GLM 补充</td><td>只在 R1 失败小块补文字候选。</td><td>12-07 的 21 条补充全部无有效坐标，容量写成 50／60kVA；12-08 新一轮未运行。</td><td>只留候选，不用来补齐清单。</td></tr>
   </tbody></table></div>
   <p class="warning"><b>第 19 页纠正：</b>旧裁法裁到空白，0/0 不是真阴性；按页面内容定位右侧设备区后，R1／R2 都是 40。两路相等仍不是设备真值。</p>
@@ -1869,7 +1869,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   <figure data-figure="04-input-to-candidate.jpg"><img src="%%IMG:04-input-to-candidate.jpg%%" alt="真实变压器及UPS上下文裁图与对应待确认设备材料清单候选卡片" loading="lazy"><figcaption><b>先看终点再回看：</b>图面上的编号和容量，最终成为一条带页码、路线、轮次和待确认状态的候选。这里的“1 台”只对应这个唯一编号候选。</figcaption></figure>
   <h3>输入：冻结文件、页面和任务</h3>
   <p>输入是一份公开强电 PDF、指定开发页、冻结的抽取说明和运行编号。读图路线只看到指定页面，不读取后续结果来补答案。</p>
-  <p>本例输入定位是 <code>strong-current:p017</code>，职责为 practice（开发练习页）；源文件指纹和页面几何都进入输入清单。</p>
+  <p>本例输入定位是 <code>strong-current:p017</code>，职责为 practice（练习页）；源文件指纹和页面几何都进入输入清单。</p>
   <h3>候选观察：框 + 原文 + 来源 + 状态</h3>
   <p>下面是从真实 <code>result.json</code> 摘出的简化字段。原文是 <code>MLVR303-3A-TR17</code>，路线是本机 OCR，证据框能裁回上图位置。</p>
   <pre>{
@@ -1960,13 +1960,13 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
   <details class="sources" open><summary>主要文档、代码与运行文件</summary><ul>
     <li>术语与边界：<code>GLOSSARY.md</code>；<code>.scratch/aidc-review-list-agent/spec.md</code>；<code>map.md</code>；<code>commander-decisions.md</code>（决定 1–6）；<code>docs/adr/0001-symbol-candidates-never-become-devices-without-humans.md</code>。</li>
     <li>现状与路线：<code>assets/prototype-status-2026-12-07.md</code>（含 12-08 补充）；<code>practice-route-comparison-2026-12-07.md</code>；<code>symbol-route-2026-12-08.md</code>；<code>relations-observations-2026-12-08.md</code>；<code>issues/11-symbol-route-consolidation.md</code> 与 <code>HANDOFF.md</code> 2.2。</li>
-    <li>实现以代码为准：<code>src/aidc_review/routes.py</code>（三路并行与分路线落盘）、<code>artifacts.py</code>（三层结果、校验、指纹、CSV）、<code>checks.py</code>（确定性检查）、<code>server.py</code>（三栏工作台接口、四道人工门、审计导出）、<code>symbols.py</code> 与 <code>relations.py</code>。</li>
+    <li>实现以代码为准：<code>src/aidc_review/routes.py</code>（三路并行与分路线落盘）、<code>artifacts.py</code>（三层结果、校验、指纹、CSV）、<code>checks.py</code>（确定性检查）、<code>server.py</code>（三栏工作台接口、四道人工门、审计导出）、<code>symbols.py</code>、<code>symbol_step.py</code>、<code>showcase.py</code> 与 <code>relations.py</code>。</li>
     <li>贯穿例子：<code>round-8-equipment/result.json</code>、<code>entities.jsonl</code>、<code>gates.json</code>、<code>exports/equipment-items.csv</code> 与 <code>result.sha256</code>。结果指纹为 <code>890f439c20fe50189d7083a6f4c6c398047752d7d90d922bc97359c39f8c41ac</code>。</li>
     <li>读图实例：<code>round-7/observations-native.jsonl</code>、<code>observations-local_ocr.jsonl</code>、<code>round-7/observations/multimodal/p017.json</code>（12-07 GLM）；<code>round-8/p017-*.json</code>；<code>title-region/round-1/p017-results.json</code>。新一轮路线状态见 <code>showcase/three-route-counts.json</code>。</li>
     <li>泛化展示：<code>showcase/showcase.json</code> 及 12 张 JPG、<code>showcase/result.json</code>、<code>showcase/three-route-counts.json</code>；结果指纹为 <code>8d30690d19229a708192ccfeb94fa4942c569c959cbf0b0738f70effeae10be5</code>。所有裁图只来自允许的开发页，未读取或渲染任何锁定页。</li>
   </ul></details>
   <details class="sources"><summary>逐张配图来源与文件大小</summary><ul>__IMAGE_SOURCE_ROWS__</ul></details>
-  <p class="sticky-note">自包含单文件：CSS、JavaScript、字体与 JPEG 均已内嵌；无外部字体、脚本、图片或网络请求。窄屏可横向滑动表格与流水线。重新生成命令见同目录 <code>explainer-2026-12-08/generate_explainer.py</code> 文件头。</p>
+  <p class="sticky-note">自包含单文件：CSS、JavaScript、字体与 JPEG 均已内嵌；无外部字体、脚本、图片或网络请求。窄屏可横向滑动表格、流水线与展示图廊。重新生成命令见同目录 <code>explainer-2026-12-08/generate_explainer.py</code> 文件头。</p>
 </footer>
 <script>
 (() => {
