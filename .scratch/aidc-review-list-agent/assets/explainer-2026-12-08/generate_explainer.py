@@ -1700,7 +1700,7 @@ def build_showcase(builder: Builder, path: Path):
       </figure>"""
     if not path.exists():
         status = f"<b>当前是占位版。</b>未找到 <code>{escape(path)}</code>；下表只保留既有基线，其余格子明确等待真实结果。"
-        return status, placeholder_table, placeholder_figures, False
+        return placeholder_figures, status, placeholder_table, "", False
 
     data = read_json(path)
     items = showcase_items(data)
@@ -1731,13 +1731,15 @@ def build_showcase(builder: Builder, path: Path):
     if not rows:
         rows = [f"<tr><td colspan=\"3\">showcase.json 已存在，但没有可识别的 items/results/rows 列表；请检查生成脚本适配。</td></tr>"]
     status = f"<b>已载入真实 showcase 输入：</b><code>{escape(path)}</code>，共 {len(rows)} 条。{escape(str(data.get('scope', ''))) if isinstance(data, dict) else ''} 裁图只展示候选，不替代双人真值与人工确认。"
-    gallery = '<div class="figure-grid showcase-grid">' + "\n".join(figures) + "</div>" if figures else "<p class=\"warning\">showcase 中没有找到可嵌入的 JPG/PNG 路径。</p>"
+    lead = figures[0] if figures else ""
+    remaining = figures[1:]
+    gallery = '<div class="figure-grid showcase-grid">' + "\n".join(remaining) + "</div>" if remaining else ""
     for stale in ("05-showcase-placeholder.jpg",):
         builder.images.pop(stale, None)
         builder.sources.pop(stale, None)
         builder.sizes.pop(stale, None)
         (ASSET_DIR / stale).unlink(missing_ok=True)
-    return status, "\n".join(rows), gallery, True
+    return lead, status, "\n".join(rows), gallery, True
 
 
 HTML_TEMPLATE = r"""<!doctype html>
@@ -1896,10 +1898,12 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
 </section>
 <section class="section" id="generalize" data-stage="routes checks">
   <div class="section-head"><span class="section-no">05</span><div><h2>泛化进展：换设备、换页型、换版式</h2><p class="bridge">一个例子走通后，自然要追问：换设备、换页型、换版式还行不行？这正是泛化验证要回答的。</p></div></div>
-  __SHOWCASE_FIGURES__
-  <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路观察到工作台；12 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
-  <p>设备命名不能抢跑：变压器沿用 4 个已读对标签候选；发电机、断路器及其他 <span class="term">复合图元簇</span>仍是“按外框尺寸与内部闭合图形数分组的一堆形状”，等待第二批命名候选。</p>
+  __SHOWCASE_LEAD__
+  <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路分账观察到工作台；12 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
+  <p>设备命名不能抢跑：变压器沿用 4 个已读对标签候选；其他 <span class="term">复合图元簇</span>仍是“按外框尺寸与内部闭合图形数分组的一堆形状”。</p>
+  <p>刚合入的 main 已加入变压器、发电机、断路器命名路线；但展示包尚未加入第二批结果，本页不把代码能力写成已完成识别。</p>
   <div class="warning">__SHOWCASE_STATUS__</div>
+  <p><span class="term">母线关系观察</span>是“此处有一条达到阈值的矢量长线”；<span class="term">桥架材料观察</span>是“此处有含桥架／电缆关键词的文字”。两者合计 22,179 条，只进入来源观察层，生成设备候选数均为 0。</p>
   <div class="table-wrap"><table><thead><tr><th>12-08 真实结果</th><th>数量</th><th>正确读法</th></tr></thead><tbody>
     <tr><td>系统图页 17–22 的 UPS 图元</td><td>R1／R2 整页分别为 90／90、90／90、40／40、90／90、80／80、50／50</td><td>两路逐页相等不是设备真值；本轮未逐框核对。</td></tr>
     <tr><td>进入三层结果与工作台</td><td>440 个图元实体、440 条 pending 候选</td><td><b>不是 440 台已确认设备</b>；未读取相邻容量文字，人工门未通过。</td></tr>
@@ -1908,7 +1912,8 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
     <tr><td>平面页的 UPS 图元与复合图元簇</td><td>两路 UPS 均为 0；每页 8–25 类簇</td><td>0 不证明平面页没有 UPS；簇未命名，不直接生成设备条目。</td></tr>
     <tr><td>三路运行状态</td><td>原生 5,959；OCR 370；GLM 0／blocked</td><td>新一轮 GLM 未运行；其他两路继续，状态没有伪装成成功。</td></tr>
   </tbody></table></div>
-  <p><span class="term">母线关系观察</span>是“此处有一条达到阈值的矢量长线”；<span class="term">桥架材料观察</span>是“此处有含桥架／电缆关键词的文字”。两者合计 22,179 条，只进入来源观察层，生成设备候选数均为 0。</p>
+  <h3>其余 11 张候选裁图 · 横向滑动查看</h3>
+  __SHOWCASE_FIGURES__
   <h3>12 条展示记录：页码、路线、红框与一句说明</h3>
   <div class="table-wrap"><table><thead><tr><th>展示对象</th><th>页面与路线</th><th>真实说明</th></tr></thead><tbody>
     __SHOWCASE_ROWS__
@@ -2002,12 +2007,13 @@ def main():
     args = parser.parse_args()
     builder = Builder()
     builder.build_standard_images()
-    status, rows, figures, loaded = build_showcase(builder, args.showcase)
+    lead, status, rows, figures, loaded = build_showcase(builder, args.showcase)
     source_rows = "\n".join(
         f"<li><code>{escape(name)}</code> · {builder.sizes[name]:,} 字节<br>{escape(builder.sources[name])}</li>"
         for name in sorted(builder.images)
     )
     page = HTML_TEMPLATE
+    page = page.replace("__SHOWCASE_LEAD__", lead)
     page = page.replace("__SHOWCASE_STATUS__", status)
     page = page.replace("__SHOWCASE_ROWS__", rows)
     page = page.replace("__SHOWCASE_FIGURES__", figures)
