@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from PIL import Image
 
 from .config import DEVELOPMENT_PAGES
 from .io import write_json
-from .rendering import image_evidence, native_evidence, pdf_bbox_to_image
+from .rendering import displayed_box, image_evidence, native_evidence, pdf_bbox_to_image
 from .round8_labels import DETAIL_RELATIVE_FULL, crop_box_from_relative
 
 EXPECTED_UPS_PER_DETAIL = 10
@@ -42,6 +43,48 @@ class GlyphSpec:
 UPS_GLYPH = GlyphSpec("ups", (16, 21), (38, 47), (0.36, 0.53), 1)
 
 
+@dataclass(frozen=True)
+class CirclePairSpec:
+    """Two equal bezier circles stacked with partial overlap (delta over star): a transformer glyph."""
+
+    name: str
+    diameter_pt: tuple[float, float]
+    overlap: tuple[float, float]
+    max_x_shift_ratio: float = 0.15
+
+
+@dataclass(frozen=True)
+class CrossMarkSpec:
+    """Two crossing diagonal segments on a conductor: a breaker / switch mark; only marks inside a group box are labelled in_group."""
+
+    name: str
+    size_pt: tuple[float, float]
+
+
+@dataclass(frozen=True)
+class RingSpec:
+    """A polygonal ring (many short segments) containing a smaller ring: a generator glyph."""
+
+    name: str
+    diameter_pt: tuple[float, float]
+    min_segments: int
+    inner_ratio: tuple[float, float]
+    aspect_tolerance: float = 0.15
+
+
+TRANSFORMER_GLYPH = CirclePairSpec("transformer", (5.5, 7.5), (0.5, 1.0))
+BREAKER_GLYPH = CrossMarkSpec("breaker", (1.2, 2.8))
+GENERATOR_GLYPH = RingSpec("generator", (25, 40), 24, (0.6, 0.9))
+NAMED_GLYPHS = (UPS_GLYPH, TRANSFORMER_GLYPH, BREAKER_GLYPH, GENERATOR_GLYPH)
+# Reference rectangles the rendered templates are cut from (development pages only).
+TEMPLATE_REFERENCES = {
+    "ups": (17, pymupdf.Rect(755.4, 1179.28, 774.0, 1221.64)),
+    "transformer": (17, pymupdf.Rect(1039.2, 1142.08, 1045.8, 1153.96)),
+    "generator": (22, pymupdf.Rect(546.0, 503.8, 580.92, 534.52)),
+}
+TEMPLATE_KINDS = ("ups", "transformer", "generator")  # breaker marks are too small to template; OCR labels corroborate them instead
+
+
 def rect_key(rect: pymupdf.Rect) -> tuple:
     return tuple(round(value, 2) for value in (rect.x0, rect.y0, rect.x1, rect.y1))
 
@@ -66,9 +109,9 @@ def closed_shapes(drawings: list[dict]) -> list[tuple[pymupdf.Rect, str]]:
     return shapes
 
 
-def composite_glyphs(page: pymupdf.Page, max_outer_pt: float = 400.0) -> list[dict]:
+def composite_glyphs(page: pymupdf.Page, drawings: list[dict] | None = None, max_outer_pt: float = 400.0) -> list[dict]:
     """Every closed shape that fully contains at least one smaller closed shape, regardless of equipment type."""
-    shapes = closed_shapes(page.get_cdrawings())
+    shapes = closed_shapes(page.get_cdrawings() if drawings is None else drawings)
     grid: dict[tuple[int, int], list[pymupdf.Rect]] = {}
     for rect, _ in shapes:
         grid.setdefault((int(rect.x0 // GRID_CELL_PT), int(rect.y0 // GRID_CELL_PT)), []).append(rect)
@@ -125,6 +168,163 @@ def cluster_glyphs(glyphs: list[dict]) -> list[dict]:
     return sorted(buckets.values(), key=lambda item: (-item["count"], -item["size_pt"][0] * item["size_pt"][1], item["size_pt"], item["inner_count"]))
 
 
+def bezier_circles(drawings: list[dict], diameter: tuple[float, float]) -> list[pymupdf.Rect]:
+    circles = []
+    for drawing in drawings:
+        items = drawing.get("items") or []
+        if len(items) != 4 or any(item[0] != "c" for item in items):
+            continue
+        rect = pymupdf.Rect(drawing["rect"])
+        if diameter[0] <= rect.width <= diameter[1] and abs(rect.width - rect.height) <= 0.5:
+            circles.append(rect)
+    return circles
+
+
+def polygon_rings(drawings: list[dict], spec: RingSpec, diameter: tuple[float, float] | None = None) -> list[tuple[pymupdf.Rect, int]]:
+    lower, upper = diameter or spec.diameter_pt
+    rings = []
+    for drawing in drawings:
+        items = drawing.get("items") or []
+        if len(items) < spec.min_segments or any(item[0] != "l" for item in items):
+            continue
+        rect = pymupdf.Rect(drawing["rect"])
+        if not (lower <= rect.width <= upper):
+            continue
+        if abs(rect.width / rect.height - 1) > spec.aspect_tolerance:
+            continue
+        rings.append((rect, len(items)))
+    return rings
+
+
+def contained(inner: pymupdf.Rect, outer: pymupdf.Rect) -> bool:
+    return inner.x0 >= outer.x0 - 0.1 and inner.x1 <= outer.x1 + 0.1 and inner.y0 >= outer.y0 - 0.1 and inner.y1 <= outer.y1 + 0.1
+
+
+def _small_paths_inside(drawings: list[dict], box: pymupdf.Rect) -> int:
+    return sum(1 for drawing in drawings if pymupdf.Rect(drawing["rect"]).width < box.width * 0.9 and contained(pymupdf.Rect(drawing["rect"]), box))
+
+
+def circle_pair_glyphs(drawings: list[dict], spec: CirclePairSpec) -> list[dict]:
+    circles = bezier_circles(drawings, spec.diameter_pt)
+    found = []
+    for upper in circles:
+        for lower in circles:
+            if upper is lower or lower.y0 < upper.y0:
+                continue
+            d = upper.width
+            if abs(upper.x0 - lower.x0) > d * spec.max_x_shift_ratio or abs(upper.width - lower.width) > 0.5:
+                continue
+            offset = (lower.y0 - upper.y0) / d
+            if not (spec.overlap[0] <= offset <= spec.overlap[1]):
+                continue
+            box = upper | lower
+            found.append({"kind": spec.name, "spec": spec.name, "rect": box, "inner_count": _small_paths_inside(drawings, box), "circles": [upper, lower]})
+    return found
+
+
+def cross_mark_glyphs(drawings: list[dict], spec: CrossMarkSpec, group_boxes: list[tuple[float, float, float, float]] | None = None) -> list[dict]:
+    diagonals: dict[tuple, int] = {}
+    for drawing in drawings:
+        items = drawing.get("items") or []
+        if len(items) != 1 or items[0][0] != "l":
+            continue
+        rect = pymupdf.Rect(drawing["rect"])
+        if not (spec.size_pt[0] <= rect.width <= spec.size_pt[1] and spec.size_pt[0] <= rect.height <= spec.size_pt[1]):
+            continue
+        if abs(rect.width - rect.height) > 0.3:
+            continue
+        (x0, y0), (x1, y1) = items[0][1], items[0][2]
+        if not (abs(x1 - x0) > rect.width * 0.9 and abs(y1 - y0) > rect.height * 0.9):
+            continue  # must run corner to corner
+        key = (round(rect.x0, 1), round(rect.y0, 1), round(rect.x1, 1), round(rect.y1, 1))
+        diagonals[key] = diagonals.get(key, 0) + 1
+    found = []
+    for key, count in diagonals.items():
+        if count < 2:
+            continue
+        rect = pymupdf.Rect(key)
+        center = ((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2)
+        in_group = any(box[0] <= center[0] <= box[2] and box[1] <= center[1] <= box[3] for box in (group_boxes or []))
+        found.append({"kind": spec.name, "spec": spec.name, "rect": rect, "inner_count": 0, "center": center, "in_group": in_group})
+    return sorted(found, key=lambda item: (item["center"][1], item["center"][0]))
+
+
+def ring_glyphs(drawings: list[dict], spec: RingSpec) -> list[dict]:
+    rings = polygon_rings(drawings, spec)
+    inner_pool = polygon_rings(drawings, spec, (spec.diameter_pt[0] * spec.inner_ratio[0], spec.diameter_pt[1]))
+    found = []
+    for outer, segments in rings:
+        inners = [rect for rect, _ in inner_pool if contained(rect, outer) and spec.inner_ratio[0] <= rect.width / outer.width <= spec.inner_ratio[1]]
+        if not inners:
+            continue
+        found.append({"kind": spec.name, "spec": spec.name, "rect": outer, "inner_count": len(inners), "segments": segments})
+    return found
+
+
+def glyph_candidates(page: pymupdf.Page, spec, drawings: list[dict] | None = None, group_boxes: list[tuple[float, float, float, float]] | None = None) -> list[dict]:
+    """R1 for a named glyph spec: vector shape features only, no text, no rendering."""
+    if isinstance(spec, GlyphSpec):
+        return match_spec(composite_glyphs(page), spec)
+    drawings = page.get_cdrawings() if drawings is None else drawings
+    if isinstance(spec, CirclePairSpec):
+        return circle_pair_glyphs(drawings, spec)
+    if isinstance(spec, CrossMarkSpec):
+        return cross_mark_glyphs(drawings, spec, group_boxes)
+    if isinstance(spec, RingSpec):
+        return ring_glyphs(drawings, spec)
+    raise TypeError(f"unknown glyph spec: {spec!r}")
+
+
+BREAKER_LABEL = re.compile(r"^(KB|QF|AF|KF|K)[A-Z]?\d{0,3}", re.I)
+BREAKER_TOKENS = re.compile(r"(KB|QF|AF|KF)\d{1,2}", re.I)
+CODE_ROW = re.compile(r"[A-Z]{1,2}\d{1,2}", re.I)
+TRANSFORMER_TEXT = re.compile(r"(-TR\d|[0-9]\s*kV\s*A)|TR\d{2}", re.I)
+ADJACENT_TEXT_PT = {"breaker": 25.0, "transformer": 60.0}
+
+
+def _center(rect: pymupdf.Rect) -> tuple[float, float]:
+    return ((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2)
+
+
+def attach_adjacent_labels(candidates: list[dict], ocr_items: list[dict]) -> None:
+    """Attach nearby OCR text (unrotated top-left pt) to breaker and transformer candidates; text is corroboration, not identity."""
+    for candidate in candidates:
+        kind = candidate["kind"]
+        if kind not in ADJACENT_TEXT_PT:
+            continue
+        center = candidate.get("center") or _center(candidate["rect"])
+        matches = []
+        for item in ocr_items:
+            text = str(item["text"]).strip()
+            rect = pymupdf.Rect(item["rect"])
+            if kind == "breaker":
+                code = re.sub(r"^[^A-Za-z0-9]+", "", text)
+                matched = bool(BREAKER_LABEL.match(code)) or len(BREAKER_TOKENS.findall(code)) >= 2 or len(CODE_ROW.findall(code)) >= 3
+            else:
+                matched = bool(TRANSFORMER_TEXT.search(text)) and "UPS" not in text.upper()
+            if not matched:
+                continue
+            distance = max(abs(_center(rect)[0] - center[0]), abs(_center(rect)[1] - center[1]))
+            if distance <= ADJACENT_TEXT_PT[kind]:
+                matches.append((distance, item))
+        matches.sort(key=(lambda pair: (pair[1]["rect"].y0, pair[1]["rect"].x0)) if kind == "transformer" else (lambda pair: pair[0]))
+        candidate["adjacent_texts"] = [str(item["text"]).strip() for _, item in matches]
+        candidate["adjacent_ocr"] = [{"text": str(item["text"]).strip(), "score": float(item["score"]), "rect": [item["rect"].x0, item["rect"].y0, item["rect"].x1, item["rect"].y1]} for _, item in matches]
+
+
+GROUP_SIZE_PT = (260, 90)
+
+
+def group_boxes_from_glyphs(glyphs: list[dict], size: tuple[int, int] = GROUP_SIZE_PT, tolerance: float = 15.0, min_inner: int = 20) -> list[tuple[float, float, float, float]]:
+    """Composite glyphs the size of one transformer-plus-UPS group; used only to mark which breaker marks sit inside a group."""
+    boxes = []
+    for glyph in glyphs:
+        rect = glyph["rect"]
+        if abs(rect.width - size[0]) <= tolerance and abs(rect.height - size[1]) <= tolerance and glyph["inner_count"] >= min_inner:
+            boxes.append((rect.x0, rect.y0, rect.x1, rect.y1))
+    return boxes
+
+
 def glyph_candidate(page: pymupdf.Page, glyph: dict) -> dict:
     rect = glyph["rect"]
     evidence = native_evidence(page, [rect.x0, rect.y0, rect.x1, rect.y1])
@@ -136,21 +336,35 @@ def vector_ups_candidates(page: pymupdf.Page) -> list[dict]:
 
 
 def template_from_page(page: pymupdf.Page, output: Path) -> Path:
-    drawings = page.get_drawings()
-    reference = None
-    for drawing in drawings:
-        rect = drawing["rect"]
-        if abs(rect.x0 - 755.4) < 0.2 and abs(rect.y0 - 1179.28) < 0.2:
-            reference = rect
-            break
-    if reference is None:
+    number, reference = TEMPLATE_REFERENCES["ups"]
+    if page.number + 1 != number:
         raise ValueError("development UPS reference rectangle not found")
+    return _save_template(page, reference, output)
+
+
+def template_from_reference(document: pymupdf.Document, kind: str, output: Path) -> Path:
+    """Cut the rendered template of a named glyph from its development-page reference rectangle."""
+    if kind not in TEMPLATE_REFERENCES:
+        raise ValueError(f"no template reference for {kind}")
+    number, reference = TEMPLATE_REFERENCES[kind]
+    return _save_template(document[number - 1], reference, output)
+
+
+def _save_template(page: pymupdf.Page, reference: pymupdf.Rect, output: Path) -> Path:
     clip = pymupdf.Rect(reference.x0 - 1, reference.y0 - 1, reference.x1 + 1, reference.y1 + 1)
     pixmap = page.get_pixmap(dpi=150, clip=clip, alpha=False)
     image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)
     return output
+
+
+def load_templates(document: pymupdf.Document, kinds: list[str], output: Path) -> dict[str, np.ndarray]:
+    templates = {}
+    for kind in kinds:
+        if kind in TEMPLATE_KINDS:
+            templates[kind] = cv2.imread(str(template_from_reference(document, kind, output / f"{kind}-template.png")))
+    return templates
 
 
 def non_max_suppression(candidates: list[dict], iou_threshold=0.2) -> list[dict]:
@@ -182,13 +396,17 @@ def template_peaks(matched: np.ndarray, threshold: float, cap: int, radius: int)
 
 
 def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int]) -> list[dict]:
+    return render_template_candidates(page, "ups", template, dpi, detail_box)
+
+
+def render_template_candidates(page: pymupdf.Page, kind: str, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int], scales: tuple[float, ...] = TEMPLATE_SCALES) -> list[dict]:
     pixmap = page.get_pixmap(dpi=dpi, alpha=False)
     full = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
     region = full[detail_box[1]:detail_box[3], detail_box[0]:detail_box[2]]
     gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
     template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
     candidates = []
-    for scale in TEMPLATE_SCALES:
+    for scale in scales:
         scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         h, w = scaled.shape[:2]
         if h >= gray.shape[0] or w >= gray.shape[1]:
@@ -198,7 +416,7 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
         for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
             x, y = peak["x"], peak["y"]
             bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
-            candidates.append({"kind": "ups", "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+            candidates.append({"kind": kind, "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
     return non_max_suppression(candidates)
 
 
@@ -213,6 +431,44 @@ def region_pixels(page: pymupdf.Page, pixmap: pymupdf.Pixmap, mode: str) -> tupl
     raise ValueError(f"unknown region mode: {mode}")
 
 
+LABEL_OCR_DPI = 360
+
+
+def bbox_iou(a: list[float], b: list[float]) -> float:
+    x0, y0 = max(a[0], b[0]), max(a[1], b[1])
+    x1, y1 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    if not inter:
+        return 0.0
+    area = lambda r: (r[2] - r[0]) * (r[3] - r[1])
+    return inter / (area(a) + area(b) - inter)
+
+
+def group_ocr_items(page: pymupdf.Page, engine, group_boxes: list[tuple[float, float, float, float]], scratch: Path) -> list[dict]:
+    """OCR each group box once (unrotated pt clips) and return text items in unrotated top-left pt; corroboration only."""
+    items = []
+    crop = page.cropbox
+    scratch.mkdir(parents=True, exist_ok=True)
+    for box in group_boxes:
+        clip = pymupdf.Rect(box)
+        pixmap = page.get_pixmap(dpi=LABEL_OCR_DPI, clip=clip, alpha=False)
+        image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+        image_path = scratch / f"p{page.number + 1:03d}-group-{int(box[0])}-{int(box[1])}.png"
+        image.save(image_path)
+        raw, _ = engine(str(image_path))
+        box_bl = [clip.x0 - crop.x0, crop.height - (clip.y1 - crop.y0), clip.x1 - crop.x0, crop.height - (clip.y0 - crop.y0)]
+        origin = displayed_box(page, box_bl, LABEL_OCR_DPI)
+        for detections in raw or []:
+            points, text, score = detections[0], detections[1], detections[2]
+            xs = [float(point[0]) + origin[0] for point in points]
+            ys = [float(point[1]) + origin[1] for point in points]
+            evidence = image_evidence(page, [min(xs), min(ys), max(xs), max(ys)], LABEL_OCR_DPI)
+            bb = evidence["bbox"]
+            rect = pymupdf.Rect(bb[0] + crop.x0, crop.y0 + crop.height - bb[3], bb[2] + crop.x0, crop.y0 + crop.height - bb[1])
+            items.append({"text": str(text), "score": float(score), "rect": rect, "evidence": evidence})
+    return items
+
+
 def run_symbol_experiment(args: argparse.Namespace) -> dict:
     source = Path(args.pdf).resolve()
     output = Path(args.output_dir).resolve()
@@ -222,28 +478,62 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
     if unknown:
         raise ValueError(f"symbol experiment only accepts development pages, got {unknown}")
     mode = args.region
+    kinds = list(args.specs) if args.specs else [spec.name for spec in NAMED_GLYPHS]
+    engine = None
+    if "breaker" in kinds or "transformer" in kinds:
+        from rapidocr_onnxruntime import RapidOCR
+        engine = RapidOCR()
     with pymupdf.open(source) as document:
-        template_path = template_from_page(document[16], output / "ups-template.png")
-        template = cv2.imread(str(template_path))
+        templates = load_templates(document, kinds, output)
         pages = {}
         for number in numbers:
             page = document[number - 1]
-            glyphs = composite_glyphs(page)
+            drawings = page.get_cdrawings()
+            glyphs = composite_glyphs(page, drawings)
             clusters = cluster_glyphs(glyphs)
-            vector_all = [glyph_candidate(page, glyph) for glyph in match_spec(glyphs, UPS_GLYPH)]
+            groups = group_boxes_from_glyphs(glyphs)
             pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
             region_px, region_info = region_pixels(page, pixmap, mode)
-            vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), region_px)]
-            render = render_ups_candidates(page, template, SYMBOL_DPI, region_px)
+            specs = {}
+            for spec in NAMED_GLYPHS:
+                if spec.name not in kinds:
+                    continue
+                found = glyph_candidates(page, spec, drawings, groups)
+                if spec.name in ("breaker", "transformer") and groups:
+                    attach_adjacent_labels(found, group_ocr_items(page, engine, groups, output / "label-ocr"))
+                vector_all = [_spec_candidate(page, item) for item in found]
+                vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), region_px)]
+                render = render_template_candidates(page, spec.name, templates[spec.name], SYMBOL_DPI, region_px) if spec.name in templates else []
+                for item in vector:
+                    item["corroborated_by_template"] = any(bbox_iou(item["bbox"], match["evidence"]["bbox"]) >= 0.3 for match in render)
+                specs[spec.name] = {"vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render,
+                                    "corroborated": sum(1 for item in vector if item["corroborated_by_template"]),
+                                    "with_adjacent_text": sum(1 for item in vector if item.get("adjacent_texts")),
+                                    "in_group": sum(1 for item in vector if item.get("in_group"))}
+            ups = specs.get("ups", {"vector_count_page": 0, "vector_count": 0, "render_count": 0, "vector": [], "render": []})
             pages[number] = {
                 "region": {**region_info, "pixel_box": region_px, "render_dpi": SYMBOL_DPI},
-                "composite_glyph_count": len(glyphs), "clusters": clusters,
-                "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render),
-                "vector": vector, "render": render,
+                "composite_glyph_count": len(glyphs), "clusters": clusters, "group_boxes": [list(box) for box in groups],
+                "specs": {name: {key: value for key, value in item.items() if key not in ("vector", "render")} for name, item in specs.items()},
+                "vector_count_page": ups["vector_count_page"], "vector_count": ups["vector_count"], "render_count": ups["render_count"],
+                "vector": ups["vector"], "render": ups["render"],
+                "candidates": {name: {"vector": item["vector"], "render": item["render"]} for name, item in specs.items()},
             }
             write_json(output / f"p{number:03d}-symbols.json", pages[number])
     write_json(output / "symbol-results.json", pages)
     return pages
+
+
+def _spec_candidate(page: pymupdf.Page, item: dict) -> dict:
+    rect = item["rect"]
+    evidence = native_evidence(page, [rect.x0, rect.y0, rect.x1, rect.y1])
+    candidate = {"kind": item["kind"], "bbox": evidence["bbox"], "inner_count": item.get("inner_count", 0), "evidence": evidence}
+    for key in ("adjacent_texts", "in_group", "segments"):
+        if key in item:
+            candidate[key] = item[key]
+    if item.get("adjacent_ocr"):
+        candidate["adjacent_evidence"] = [entry["evidence"] for entry in item["adjacent_ocr"]]
+    return candidate
 
 
 def _center_px(page: pymupdf.Page, bbox_pdf_pt_bl: list[float], dpi: int) -> tuple[float, float]:
@@ -377,6 +667,7 @@ def add_symbol_parser(subparsers) -> None:
     parser.add_argument("--pdf", required=True)
     parser.add_argument("--pages", nargs="+", type=int)
     parser.add_argument("--region", choices=REGION_MODES, default="detail")
+    parser.add_argument("--specs", nargs="+", choices=[spec.name for spec in NAMED_GLYPHS], help="named glyph specs to run; default all")
     parser.add_argument("--output-dir", required=True)
-    parser.set_defaults(handler=lambda args: print({number: {"vector_count": item["vector_count"], "render_count": item["render_count"]} for number, item in run_symbol_experiment(args).items()}))
+    parser.set_defaults(handler=lambda args: print({number: {name: (item["vector_count"], item["render_count"]) for name, item in page["specs"].items()} for number, page in run_symbol_experiment(args).items()}))
     add_symbol_fallback_parser(subparsers)

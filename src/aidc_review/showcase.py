@@ -8,20 +8,7 @@ import pymupdf
 from PIL import Image, ImageDraw
 
 
-def _unrotated_rect(page: pymupdf.Page, bbox_bl: list[float]) -> pymupdf.Rect:
-    crop = page.cropbox
-    rect = pymupdf.Rect(bbox_bl[0] + crop.x0, crop.y0 + crop.height - bbox_bl[3], bbox_bl[2] + crop.x0, crop.y0 + crop.height - bbox_bl[1])
-    if rect.width < 1 or rect.height < 1:  # a straight line has no extent; give it one so clips and crops stay valid
-        rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5)
-    return rect
-
-
-def displayed_box(page: pymupdf.Page, bbox_bl: list[float], dpi: int) -> tuple[int, int, int, int]:
-    """Pixel box of a pdf_pt_bl bbox in the displayed (rotated) rendering at the given dpi."""
-    rect = _unrotated_rect(page, bbox_bl)
-    scale = dpi / 72.0
-    points = [pymupdf.Point(x, y) * page.rotation_matrix for x, y in ((rect.x0, rect.y0), (rect.x1, rect.y0), (rect.x0, rect.y1), (rect.x1, rect.y1))]
-    return (int(round(min(p.x for p in points) * scale)), int(round(min(p.y for p in points) * scale)), int(round(max(p.x for p in points) * scale)), int(round(max(p.y for p in points) * scale)))
+from .rendering import displayed_box, unrotated_rect_from_pdf_pt_bl as _unrotated_rect  # noqa: E402  (re-exported for callers)
 
 
 def crop_with_box(page: pymupdf.Page, bbox_bl: list[float], pad_pt: float, max_width: int) -> tuple[Image.Image, tuple[int, int, int, int], int]:

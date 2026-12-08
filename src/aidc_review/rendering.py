@@ -76,3 +76,19 @@ def pdf_bbox_to_image(page: pymupdf.Page, bbox: list[float], dpi: int) -> list[f
     xs = [point[0] for point in points]
     ys = [point[1] for point in points]
     return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def unrotated_rect_from_pdf_pt_bl(page: pymupdf.Page, bbox_bl: list[float]) -> pymupdf.Rect:
+    crop = page.cropbox
+    rect = pymupdf.Rect(bbox_bl[0] + crop.x0, crop.y0 + crop.height - bbox_bl[3], bbox_bl[2] + crop.x0, crop.y0 + crop.height - bbox_bl[1])
+    if rect.width < 1 or rect.height < 1:  # a straight line has no extent; give it one so clips and crops stay valid
+        rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5)
+    return rect
+
+
+def displayed_box(page: pymupdf.Page, bbox_bl: list[float], dpi: int) -> tuple[int, int, int, int]:
+    """Pixel box of a pdf_pt_bl bbox in the displayed (rotated) rendering at the given dpi."""
+    rect = unrotated_rect_from_pdf_pt_bl(page, bbox_bl)
+    scale = dpi / 72.0
+    points = [pymupdf.Point(x, y) * page.rotation_matrix for x, y in ((rect.x0, rect.y0), (rect.x1, rect.y0), (rect.x0, rect.y1), (rect.x1, rect.y1))]
+    return (int(round(min(p.x for p in points) * scale)), int(round(min(p.y for p in points) * scale)), int(round(max(p.x for p in points) * scale)), int(round(max(p.y for p in points) * scale)))

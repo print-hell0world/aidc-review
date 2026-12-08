@@ -89,3 +89,87 @@ class RegionPixelTests(unittest.TestCase):
         page = _synthetic_page(rotation=90)
         box = pdf_rect_to_pixel_box(page, (100, 100, 300, 260), 72)
         self.assertEqual(box, (400 - 260, 100, 400 - 100, 300))
+
+
+def _synthetic_equipment_page() -> pymupdf.Page:
+    import math
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=400)
+    page.draw_circle((100, 100), 3.3)                 # transformer: upper circle
+    page.draw_circle((100, 105.4), 3.3)               # transformer: lower circle, overlapping
+    page.draw_polyline([(98.2, 99.2), (101.8, 99.2), (100, 101.6)])  # delta inside upper circle
+    page.draw_line((200, 200), (201.9, 201.9))        # breaker x mark, two separate diagonals
+    page.draw_line((200, 201.9), (201.9, 200))
+    page.draw_circle((300, 300), 3.3)                 # a lone circle: not a transformer
+    ring = lambda cx, cy, r, n=36: [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n)) for i in range(n + 1)]
+    page.draw_polyline(ring(400, 100, 15.5))          # generator: outer ring
+    page.draw_polyline(ring(400, 100, 12.3))          # generator: inner ring
+    page.draw_rect(pymupdf.Rect(500, 100, 520, 140), width=1)  # ups-sized glyph
+    page.draw_rect(pymupdf.Rect(503, 104, 517, 118), width=1)
+    return page
+
+
+class NamedGlyphTests(unittest.TestCase):
+    def test_transformer_is_a_pair_of_overlapping_bezier_circles(self):
+        from aidc_review.symbols import TRANSFORMER_GLYPH, glyph_candidates
+        found = glyph_candidates(_synthetic_equipment_page(), TRANSFORMER_GLYPH)
+        self.assertEqual(len(found), 1)
+        rect = found[0]["rect"]
+        self.assertAlmostEqual(rect.x0, 96.7, delta=0.1)
+        self.assertAlmostEqual(rect.y0, 96.7, delta=0.1)
+        self.assertAlmostEqual(rect.y1, 108.7, delta=0.1)
+        self.assertEqual(found[0]["kind"], "transformer")
+        self.assertGreaterEqual(found[0]["inner_count"], 1)
+
+    def test_breaker_is_two_crossing_diagonal_segments(self):
+        from aidc_review.symbols import BREAKER_GLYPH, glyph_candidates
+        found = glyph_candidates(_synthetic_equipment_page(), BREAKER_GLYPH)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["kind"], "breaker")
+        self.assertAlmostEqual(found[0]["rect"].x0, 200, delta=0.05)
+        self.assertAlmostEqual(found[0]["center"][0], 200.95, delta=0.05)
+
+    def test_generator_is_a_polygon_ring_containing_a_smaller_ring(self):
+        from aidc_review.symbols import GENERATOR_GLYPH, glyph_candidates
+        found = glyph_candidates(_synthetic_equipment_page(), GENERATOR_GLYPH)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["kind"], "generator")
+        self.assertAlmostEqual(found[0]["rect"].width, 31, delta=0.2)
+        self.assertEqual(found[0]["inner_count"], 1)
+
+    def test_named_specs_dispatch_and_ups_still_matches(self):
+        from aidc_review.symbols import NAMED_GLYPHS, glyph_candidates
+        page = _synthetic_equipment_page()
+        kinds = sorted(item["kind"] for spec in NAMED_GLYPHS for item in glyph_candidates(page, spec))
+        self.assertEqual(kinds, ["breaker", "generator", "transformer", "ups"])
+
+    def test_breaker_in_group_flags_marks_inside_a_group_box(self):
+        from aidc_review.symbols import BREAKER_GLYPH, glyph_candidates
+        found = glyph_candidates(_synthetic_equipment_page(), BREAKER_GLYPH)
+        self.assertFalse(found[0]["in_group"])
+        self.assertTrue(glyph_candidates(_synthetic_equipment_page(), BREAKER_GLYPH, group_boxes=[(150, 150, 250, 250)])[0]["in_group"])
+
+
+class AdjacentLabelTests(unittest.TestCase):
+    def test_breaker_and_transformer_pick_the_nearest_matching_text(self):
+        from aidc_review.symbols import attach_adjacent_labels
+        breaker = {"kind": "breaker", "rect": pymupdf.Rect(100, 100, 102, 102), "center": (101, 101)}
+        transformer = {"kind": "transformer", "rect": pymupdf.Rect(100, 110, 107, 122)}
+        ocr_items = [
+            {"text": "KB1", "score": 0.95, "rect": pymupdf.Rect(104, 99, 112, 102)},
+            {"text": "MLVR303-3A-TR17", "score": 0.99, "rect": pymupdf.Rect(110, 110, 140, 113)},
+            {"text": "3150kVA", "score": 0.98, "rect": pymupdf.Rect(115, 114, 125, 116)},
+            {"text": "UPS/600kVA", "score": 0.99, "rect": pymupdf.Rect(160, 110, 163, 122)},
+        ]
+        attach_adjacent_labels([breaker, transformer], ocr_items)
+        self.assertEqual(breaker["adjacent_texts"], ["KB1"])
+        self.assertEqual(transformer["adjacent_texts"], ["MLVR303-3A-TR17", "3150kVA"])
+        self.assertNotIn("UPS/600kVA", transformer["adjacent_texts"])
+
+    def test_text_without_equipment_pattern_is_ignored(self):
+        from aidc_review.symbols import attach_adjacent_labels
+        breaker = {"kind": "breaker", "rect": pymupdf.Rect(100, 100, 102, 102), "center": (101, 101)}
+        attach_adjacent_labels([breaker], [{"text": "进线", "score": 0.9, "rect": pymupdf.Rect(103, 99, 110, 102)}])
+        self.assertEqual(breaker["adjacent_texts"], [])
+        attach_adjacent_labels([breaker], [{"text": "*KB1", "score": 0.9, "rect": pymupdf.Rect(103, 99, 110, 102)}, {"text": "F9F8F6F5F3", "score": 0.7, "rect": pymupdf.Rect(104, 98, 130, 102)}])
+        self.assertEqual(breaker["adjacent_texts"], ["*KB1", "F9F8F6F5F3"])

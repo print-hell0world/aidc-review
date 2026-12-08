@@ -35,16 +35,33 @@ def _base_run(tmp: Path, pages: list[int]) -> Path:
     return run_dir
 
 
+def _glyph(kind: str, x0: float, y0: float, **extra) -> dict:
+    return {"kind": kind, "bbox": [x0, y0, x0 + 20, y0 + 40], "inner_count": 4, "evidence": _evidence(x0, y0), **extra}
+
+
 def _symbols_dir(tmp: Path) -> Path:
     symbols = tmp / "symbols"
     symbols.mkdir()
+    ups = {"vector_count_page": 2, "vector_count": 2, "render_count": 2,
+           "vector": [_glyph("ups", 100, 100), _glyph("ups", 300, 100)],
+           "render": [{"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.98, "scale": 1.0, "evidence": _evidence(101, 101)},
+                      {"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.97, "scale": 1.0, "evidence": _evidence(301, 101)}]}
+    transformer = {"vector_count_page": 2, "vector_count": 2, "render_count": 1,
+                   "vector": [_glyph("transformer", 500, 500, corroborated_by_template=True, adjacent_texts=["MLVR303-3A-TR17", "3150kVA"]),
+                              _glyph("transformer", 600, 500, corroborated_by_template=False, adjacent_texts=[])],
+                   "render": [{"kind": "transformer", "bbox": [0, 0, 0, 0], "score": 0.9, "scale": 1.0, "evidence": _evidence(501, 501)}]}
+    breaker = {"vector_count_page": 2, "vector_count": 2, "render_count": 0,
+               "vector": [_glyph("breaker", 700, 700, in_group=True, adjacent_texts=["KB1"]), _glyph("breaker", 800, 700, in_group=False, adjacent_texts=[])],
+               "render": []}
+    generator = {"vector_count_page": 1, "vector_count": 1, "render_count": 1,
+                 "vector": [_glyph("generator", 900, 900, corroborated_by_template=True)], "render": [{"kind": "generator", "bbox": [0, 0, 0, 0], "score": 0.95, "scale": 1.0, "evidence": _evidence(901, 901)}]}
     pages = {
-        17: {"vector_count_page": 2, "vector_count": 2, "render_count": 2,
-             "vector": [{"kind": "ups", "bbox": [100, 100, 120, 140], "inner_count": 4, "evidence": _evidence(100, 100)}, {"kind": "ups", "bbox": [300, 100, 320, 140], "inner_count": 4, "evidence": _evidence(300, 100)}],
-             "render": [{"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.98, "scale": 1.0, "evidence": _evidence(101, 101)},
-                        {"kind": "ups", "bbox": [0, 0, 0, 0], "score": 0.97, "scale": 1.0, "evidence": _evidence(301, 101)}],
+        17: {"vector_count_page": 2, "vector_count": 2, "render_count": 2, **ups, "specs": {"ups": {}, "transformer": {}, "breaker": {}, "generator": {}},
+             "candidates": {"ups": {"vector": ups["vector"], "render": ups["render"]}, "transformer": {"vector": transformer["vector"], "render": transformer["render"]},
+                            "breaker": {"vector": breaker["vector"], "render": []}, "generator": {"vector": generator["vector"], "render": generator["render"]}},
              "clusters": [{"size_pt": [260, 90], "inner_count": 30, "count": 18, "sample_rect": [500, 500, 760, 590]}]},
-        8: {"vector_count_page": 0, "vector_count": 0, "render_count": 0, "vector": [], "render": [], "clusters": [{"size_pt": [170, 280], "inner_count": 8, "count": 12, "sample_rect": [10, 10, 180, 290]}]},
+        8: {"vector_count_page": 0, "vector_count": 0, "render_count": 0, "vector": [], "render": [], "candidates": {"ups": {"vector": [], "render": []}, "transformer": {"vector": [], "render": []}, "breaker": {"vector": [], "render": []}, "generator": {"vector": [], "render": []}},
+             "clusters": [{"size_pt": [170, 280], "inner_count": 8, "count": 12, "sample_rect": [10, 10, 180, 290]}]},
     }
     (symbols / "symbol-results.json").write_text(json.dumps({str(k): v for k, v in pages.items()}), encoding="utf-8")
     return symbols
@@ -89,16 +106,26 @@ class IntegrateSymbolsTests(unittest.TestCase):
             self.assertTrue((output / "result.sha256").exists())
             self.assertTrue((output / "exports" / "equipment-items.csv").exists())
             self.assertEqual(validate_result(result), [])
-        self.assertEqual(summary["candidate_count"], 2)
-        self.assertEqual(summary["entity_count"], 2)
+        self.assertEqual(summary["candidate_count"], 5)
+        self.assertEqual(summary["entity_count"], 5)
         items = result["equipment_items"]
         self.assertTrue(all(item["status"] == "pending" and item["human_review"]["state"] == "pending" for item in items))
-        self.assertEqual({item["name_raw"] for item in items}, {"UPS"})
-        ups_entities = result["derived_entities"]
-        self.assertTrue(all(len(e["member_observation_ids"]) == 2 and e["corroborated_by_both_routes"] for e in ups_entities))
-        self.assertEqual(sorted(e["physical_pages"][0] for e in ups_entities), [17, 17])
+        self.assertEqual(sorted(item["name_raw"] for item in items), ["UPS", "UPS", "breaker", "generator", "transformer"])
+        by_name = {}
+        for entity in result["derived_entities"]:
+            by_name.setdefault(entity["name_raw"], []).append(entity)
+        self.assertTrue(all(len(e["member_observation_ids"]) == 2 and e["corroborated_by_both_routes"] for e in by_name["UPS"]))
+        self.assertEqual(len(by_name["transformer"]), 1)
+        self.assertEqual(by_name["transformer"][0]["adjacent_texts"], ["MLVR303-3A-TR17", "3150kVA"])
+        self.assertEqual(len(by_name["breaker"]), 1)
+        self.assertEqual(by_name["breaker"][0]["member_observation_ids"][0].startswith("obs-symbol"), True)
+        self.assertEqual(summary["entity_counts_by_kind"], {"UPS": 2, "transformer": 1, "breaker": 1, "generator": 1})
         kinds = sorted({o["kind"] for o in result["source_observations"]})
-        self.assertEqual(kinds, ["busbar_relation", "glyph_cluster_candidate", "material_observation", "native_material_text", "ups_glyph_candidate", "ups_glyph_template_match"])
+        self.assertEqual(kinds, ["breaker_glyph_candidate", "busbar_relation", "generator_glyph_candidate", "generator_glyph_template_match", "glyph_cluster_candidate", "material_observation", "native_material_text", "transformer_glyph_candidate", "transformer_glyph_template_match", "ups_glyph_candidate", "ups_glyph_template_match"])
+        breaker_observations = [o for o in result["source_observations"] if o["kind"] == "breaker_glyph_candidate"]
+        self.assertEqual(len(breaker_observations), 2)
+        uncorroborated = [o for o in result["source_observations"] if o["kind"] == "transformer_glyph_candidate"]
+        self.assertEqual(len(uncorroborated), 2)
         self.assertTrue(all(o["route_id"] in ROUTE_IDS for o in result["source_observations"]))
         routes_by_kind = {o["kind"]: o["route_id"] for o in result["source_observations"]}
         self.assertEqual(routes_by_kind["busbar_relation"], "native")
