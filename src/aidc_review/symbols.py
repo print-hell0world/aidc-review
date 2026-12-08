@@ -309,7 +309,7 @@ def attach_adjacent_labels(candidates: list[dict], ocr_items: list[dict]) -> Non
                 matches.append((distance, item))
         matches.sort(key=(lambda pair: (pair[1]["rect"].y0, pair[1]["rect"].x0)) if kind == "transformer" else (lambda pair: pair[0]))
         candidate["adjacent_texts"] = [str(item["text"]).strip() for _, item in matches]
-        candidate["adjacent_ocr"] = [{"text": str(item["text"]).strip(), "score": float(item["score"]), "rect": [item["rect"].x0, item["rect"].y0, item["rect"].x1, item["rect"].y1]} for _, item in matches]
+        candidate["adjacent_ocr"] = [{"text": str(item["text"]).strip(), "score": float(item["score"]), "rect": [item["rect"].x0, item["rect"].y0, item["rect"].x1, item["rect"].y1], "evidence": item.get("evidence")} for _, item in matches]
 
 
 GROUP_SIZE_PT = (260, 90)

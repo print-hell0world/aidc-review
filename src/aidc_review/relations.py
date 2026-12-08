@@ -74,11 +74,13 @@ def material_observations(engine: RapidOCR, page: pymupdf.Page, image_path: Path
 
 
 def readable_material_prefix(text: str) -> str | None:
+    """The material keyword that appears first in the line, keeping a trailing hyphen (GYCT-)."""
     upper = text.upper()
-    for keyword in MATERIAL_KEYWORDS:
-        if keyword in upper:
-            return keyword + ("-" if upper[keyword.index(keyword) + len(keyword):keyword.index(keyword) + len(keyword) + 1] == "-" else "")
-    return None
+    positions = [(upper.find(keyword), keyword) for keyword in MATERIAL_KEYWORDS if keyword in upper]
+    if not positions:
+        return None
+    index, keyword = min(positions)
+    return keyword + ("-" if upper[index + len(keyword):index + len(keyword) + 1] == "-" else "")
 
 
 def native_material_observations(page: pymupdf.Page) -> list[dict]:
