@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pymupdf
 
-from aidc_review.relations import RELATION_PAGES, busbar_observations, is_material_text, material_observations, observation_kinds
+from aidc_review.relations import RELATION_PAGES, busbar_observations, is_material_text, material_observations, native_material_observations, observation_kinds
 from aidc_review.rendering import pdf_bbox_to_image
 
 
@@ -58,11 +58,22 @@ class RelationTests(unittest.TestCase):
             for got, want in zip(actual, box):
                 self.assertAlmostEqual(got, want, delta=1, msg=f"rotation {rotation}: {actual}")
 
+    def test_native_material_text_becomes_an_observation_with_page_coordinates(self):
+        doc = pymupdf.open()
+        page = doc.new_page(width=600, height=400)
+        page.insert_text((100, 200), "GYCT-400x100", fontsize=10)
+        page.insert_text((100, 240), "MLVR303-3A-TR17", fontsize=10)
+        observations = native_material_observations(page)
+        self.assertEqual([item["raw_text"] for item in observations], ["GYCT-400x100"])
+        self.assertEqual(observations[0]["evidence"]["coordinate_source"], "native")
+        x0, y0, x1, y1 = observations[0]["evidence"]["bbox"]
+        self.assertTrue(90 < x0 < 110 and 150 < y0 < 200, observations[0]["evidence"]["bbox"])
+
     def test_relation_pages_are_configured_by_page_type_not_number(self):
         self.assertEqual([number for number, kind in RELATION_PAGES if kind == "busbar_plan"], [5, 6, 7, 8, 9, 10])
         self.assertEqual([number for number, kind in RELATION_PAGES if kind == "cable_tray_plan"], [12, 13, 14, 15])
-        self.assertEqual(observation_kinds("busbar_plan"), ("busbar_relation", "material_observation"))
-        self.assertEqual(observation_kinds("cable_tray_plan"), ("busbar_relation", "material_observation"))
+        self.assertEqual(observation_kinds("busbar_plan"), ("busbar_relation", "native_material_text", "material_observation"))
+        self.assertEqual(observation_kinds("cable_tray_plan"), ("busbar_relation", "native_material_text", "material_observation"))
 
 
 if __name__ == "__main__":

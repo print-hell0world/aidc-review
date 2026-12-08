@@ -25,7 +25,7 @@ def is_material_text(text: str) -> bool:
 
 
 def observation_kinds(page_type: str) -> tuple[str, ...]:
-    return ("busbar_relation", "material_observation")
+    return ("busbar_relation", "native_material_text", "material_observation")
 
 
 def busbar_observations(page: pymupdf.Page) -> list[dict]:
@@ -73,6 +73,24 @@ def material_observations(engine: RapidOCR, page: pymupdf.Page, image_path: Path
     return observations
 
 
+def native_material_observations(page: pymupdf.Page) -> list[dict]:
+    observations = []
+    for word in page.get_text("words", sort=False):
+        text = str(word[4])
+        if not is_material_text(text):
+            continue
+        observations.append({
+            "kind": "native_material_text",
+            "material": "cable_tray_or_cable",
+            "raw_text": text,
+            "device_candidate": False,
+            "reason_code": "CABLE_TRAY_MATERIAL_ONLY",
+            "confidence": None,
+            "evidence": native_evidence(page, list(word[:4])),
+        })
+    return observations
+
+
 def run_relations(args: argparse.Namespace) -> dict:
     source = Path(args.pdf).resolve()
     output = Path(args.output_dir).resolve()
@@ -86,6 +104,8 @@ def run_relations(args: argparse.Namespace) -> dict:
             observations = []
             if "busbar_relation" in kinds:
                 observations.extend(busbar_observations(page))
+            if "native_material_text" in kinds:
+                observations.extend(native_material_observations(page))
             if "material_observation" in kinds:
                 observations.extend(material_observations(engine, page, output / "pages" / f"p{number:03d}-dpi{RELATION_DPI}.png"))
             results[number] = {"page_type": page_type, "observation_kinds": list(kinds), "observation_count": len(observations), "observations": observations, "device_candidates_created": 0}
