@@ -68,7 +68,7 @@ R1、R2 都记在 `native` 路线下，`producer.component` 分别为 `vector_gl
 ### 8. 现场
 
 - 12-07 抽查结果原样入库 `374168b`；五个 worktree 用 `git worktree repair` 修到 `/home/user/project/explore/3D/.worktrees/`，未 prune；源图 SHA-256 核对一致。
-- 测试 27 → 42 个，全部通过；提交直接在 `main`，已推送 `origin main`。
+- 测试 27 → 41 个，全部通过；提交直接在 `main`，已推送 `origin main`。
 
 ## Comments
 

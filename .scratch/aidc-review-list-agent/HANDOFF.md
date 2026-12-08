@@ -66,7 +66,7 @@
 - 远端 `origin` 已建并推送；提交身份沿用仓库级 `OpenCode Agent`；gh 未登录，不开 PR。
 - owner 2026-12-08 改方向为"泛化优先、验证后置"：不做逐框目视核对，把符号路线扩到更多设备类型与页型，验收线是开发页上多设备、多页型跑通现有流水线到工作台人工门（决定 6）。
 - 修了三处会阻碍复验的问题：R2 的 `TM_CCORR_NORMED`＋0.60 阈值在大白底上产生 23M 候选导致页 19 超时（恢复 `TM_CCOEFF_NORMED`＋局部极大值）；R1 的区域过滤把 pt 与 px 直接比较导致旧表 R1 偏低（修复后 17–22 两路逐页相等）；`relations.py` 写死 `/tmp/opencode` 路径且长线坐标在旋转 90° 的平面页上错位（改 output-dir、`native_evidence`）。
-- 新增：`DEVELOPMENT_PAGES` 与 `prepare --mode development`；复合图元簇发现；`symbols --pages/--region`；`native_material_text` 观察；`symbols-integrate`；`showcase`。测试从 27 个增加到 42 个。
+- 新增：`DEVELOPMENT_PAGES` 与 `prepare --mode development`；复合图元簇发现；`symbols --pages/--region`；`native_material_text` 观察；`symbols-integrate`；`showcase`。测试从 27 个增加到 41 个。
 - 运行产物（均在本机 `.runs/review-2026-12-07/`，不入库）：`symbols/round-2`（固定区域）、`symbols/round-2-full`（17–22 整页）、`symbols/plan-round-1`（平面页整页）、`symbols-auto-page/round-2`（页 19）、`relations/round-1`、`runs/development-symbols/round-1`（三路）与 `round-1-symbols`（整合后，result SHA-256 见 README）、`showcase/`。
 - 数量与结论边界见 [符号路线泛化数量表](assets/symbol-route-2026-12-08.md)、[关系观察数量表](assets/relations-observations-2026-12-08.md) 和 [票 11](issues/11-symbol-route-consolidation.md)。R3 本次未运行（无密钥）。
 
