@@ -1902,6 +1902,11 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
   <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路分账观察到工作台；12 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
   <p>设备命名不能抢跑：变压器沿用 4 个已读对标签候选；其他 <span class="term">复合图元簇</span>仍是“按外框尺寸与内部闭合图形数分组的一堆形状”。</p>
   <p>刚合入的 main 已加入变压器、发电机、断路器命名路线；但展示包尚未加入第二批结果，本页不把代码能力写成已完成识别。</p>
+  <div class="table-wrap"><table><thead><tr><th>命名对象</th><th>第一路：矢量形状</th><th>第二路：旁证</th><th>当前展示状态</th></tr></thead><tbody>
+    <tr><td>变压器</td><td>上下相切的两个圆，上圆内有三角。</td><td>同版式渲染模板。</td><td>方法已进代码；第二批结果待填。</td></tr>
+    <tr><td>发电机</td><td>多边形环内还有更小的环。</td><td>同版式渲染模板。</td><td>方法已进代码；第二批结果待填。</td></tr>
+    <tr><td>断路器</td><td>导线上的小“×”，且落在设备组框内。</td><td>相邻 OCR 读到 KB／QF 等标签；文字只是旁证，不是设备身份。</td><td>方法已进代码；第二批结果待填。</td></tr>
+  </tbody></table></div>
   <div class="warning">__SHOWCASE_STATUS__</div>
   <p><span class="term">母线关系观察</span>是“此处有一条达到阈值的矢量长线”；<span class="term">桥架材料观察</span>是“此处有含桥架／电缆关键词的文字”。两者合计 22,179 条，只进入来源观察层，生成设备候选数均为 0。</p>
   <div class="table-wrap"><table><thead><tr><th>12-08 真实结果</th><th>数量</th><th>正确读法</th></tr></thead><tbody>
@@ -1958,8 +1963,8 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
   <h2>口径与数据来源</h2>
   <p>本页描述 2026-12-08 的公开图纸技术原型。所有数量均来自仓库文档或 <code>.runs/review-2026-12-07/</code> 的本机输出；第 5 节未收到的数据均明确标为待填。图中绿／蓝／红框分别用于有效候选证据、字段／容量或区域、错误／无效提示，图注逐一说明。</p>
   <details class="sources" open><summary>主要文档、代码与运行文件</summary><ul>
-    <li>术语与边界：<code>GLOSSARY.md</code>；<code>.scratch/aidc-review-list-agent/spec.md</code>；<code>map.md</code>；<code>commander-decisions.md</code>（决定 1–6）；<code>docs/adr/0001-symbol-candidates-never-become-devices-without-humans.md</code>。</li>
-    <li>现状与路线：<code>assets/prototype-status-2026-12-07.md</code>（含 12-08 补充）；<code>practice-route-comparison-2026-12-07.md</code>；<code>symbol-route-2026-12-08.md</code>；<code>relations-observations-2026-12-08.md</code>；<code>issues/11-symbol-route-consolidation.md</code> 与 <code>HANDOFF.md</code> 2.2。</li>
+    <li>术语与边界：<code>GLOSSARY.md</code>；<code>.scratch/aidc-review-list-agent/spec.md</code>；<code>map.md</code>；<code>commander-decisions.md</code>（决定 1–7）；<code>docs/adr/0001-symbol-candidates-never-become-devices-without-humans.md</code>。</li>
+    <li>现状与路线：<code>assets/prototype-status-2026-12-07.md</code>（含 12-08 补充）；<code>practice-route-comparison-2026-12-07.md</code>；<code>symbol-route-2026-12-08.md</code>；<code>relations-observations-2026-12-08.md</code>；<code>issues/11-symbol-route-consolidation.md</code>、<code>issues/12-name-equipment-glyphs.md</code>（决定 7，进行中）与 <code>HANDOFF.md</code> 2.2。</li>
     <li>实现以代码为准：<code>src/aidc_review/routes.py</code>（三路并行与分路线落盘）、<code>artifacts.py</code>（三层结果、校验、指纹、CSV）、<code>checks.py</code>（确定性检查）、<code>server.py</code>（三栏工作台接口、四道人工门、审计导出）、<code>symbols.py</code>、<code>symbol_step.py</code>、<code>showcase.py</code> 与 <code>relations.py</code>。</li>
     <li>贯穿例子：<code>round-8-equipment/result.json</code>、<code>entities.jsonl</code>、<code>gates.json</code>、<code>exports/equipment-items.csv</code> 与 <code>result.sha256</code>。结果指纹为 <code>890f439c20fe50189d7083a6f4c6c398047752d7d90d922bc97359c39f8c41ac</code>。</li>
     <li>读图实例：<code>round-7/observations-native.jsonl</code>、<code>observations-local_ocr.jsonl</code>、<code>round-7/observations/multimodal/p017.json</code>（12-07 GLM）；<code>round-8/p017-*.json</code>；<code>title-region/round-1/p017-results.json</code>。新一轮路线状态见 <code>showcase/three-route-counts.json</code>。</li>
