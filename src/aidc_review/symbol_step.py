@@ -105,7 +105,8 @@ def integrate_symbols(run_dir_arg: str, symbols_args: list[str], relations_arg: 
                                       {"size_pt": cluster["size_pt"], "inner_count": cluster["inner_count"], "count": cluster["count"], "device_candidate": False}))
 
     relation_pages: set[int] = set()
-    relation_counts = {"busbar_relation": 0, "material_observation": 0}
+    relation_counts: dict[str, int] = {}
+    relation_routes = {"busbar_relation": ("native", "vector_long_line_v1"), "native_material_text": ("native", "pdf_text_material_keyword_v1"), "material_observation": ("local_ocr", "rapidocr_material_keyword_v1")}
     if relations_arg:
         relations = read_json(Path(relations_arg) / "relation-results.json")
         for number_key, page_result in relations.items():
@@ -114,8 +115,8 @@ def integrate_symbols(run_dir_arg: str, symbols_args: list[str], relations_arg: 
             page_id = page_ids[number]
             for item in page_result["observations"]:
                 kind = item["kind"]
-                route = "native" if kind == "busbar_relation" else "local_ocr"
-                component = "vector_long_line_v1" if kind == "busbar_relation" else "rapidocr_material_keyword_v1"
+                route, component = relation_routes[kind]
+                relation_counts.setdefault(kind, 0)
                 extra = {key: value for key, value in item.items() if key not in {"kind", "evidence", "device_candidate"}}
                 key = json.dumps([number, kind, [round(value, 2) for value in item["evidence"]["bbox"]], extra], ensure_ascii=False, sort_keys=True)
                 observation = make_observation(stable_id("obs-relation", key), route, page_id, number, kind, item.get("raw_text", ""), item["evidence"], component)

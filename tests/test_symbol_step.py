@@ -56,6 +56,7 @@ def _relations_dir(tmp: Path) -> Path:
     pages = {8: {"page_type": "busbar_plan", "observation_count": 2, "device_candidates_created": 0, "observations": [
         {"kind": "busbar_relation", "device_candidate": False, "length_pt": 120.0, "evidence": _evidence(0, 0)},
         {"kind": "material_observation", "device_candidate": False, "raw_text": "UPS电缆桥架", "reason_code": "CABLE_TRAY_MATERIAL_ONLY", "confidence": 0.9, "evidence": _evidence(50, 50)},
+        {"kind": "native_material_text", "device_candidate": False, "raw_text": "GYCT-", "reason_code": "CABLE_TRAY_MATERIAL_ONLY", "confidence": None, "evidence": _evidence(70, 70)},
     ]}}
     (relations / "relation-results.json").write_text(json.dumps({str(k): v for k, v in pages.items()}), encoding="utf-8")
     return relations
@@ -97,9 +98,13 @@ class IntegrateSymbolsTests(unittest.TestCase):
         self.assertTrue(all(len(e["member_observation_ids"]) == 2 and e["corroborated_by_both_routes"] for e in ups_entities))
         self.assertEqual(sorted(e["physical_pages"][0] for e in ups_entities), [17, 17])
         kinds = sorted({o["kind"] for o in result["source_observations"]})
-        self.assertEqual(kinds, ["busbar_relation", "glyph_cluster_candidate", "material_observation", "ups_glyph_candidate", "ups_glyph_template_match"])
+        self.assertEqual(kinds, ["busbar_relation", "glyph_cluster_candidate", "material_observation", "native_material_text", "ups_glyph_candidate", "ups_glyph_template_match"])
         self.assertTrue(all(o["route_id"] in ROUTE_IDS for o in result["source_observations"]))
-        relations = [o for o in result["source_observations"] if o["kind"] in ("busbar_relation", "material_observation")]
+        routes_by_kind = {o["kind"]: o["route_id"] for o in result["source_observations"]}
+        self.assertEqual(routes_by_kind["busbar_relation"], "native")
+        self.assertEqual(routes_by_kind["native_material_text"], "native")
+        self.assertEqual(routes_by_kind["material_observation"], "local_ocr")
+        relations = [o for o in result["source_observations"] if o["kind"] in ("busbar_relation", "material_observation", "native_material_text")]
         self.assertTrue(all(o["raw"]["device_candidate"] is False for o in relations))
         self.assertEqual(result["coverage"]["symbol_scope"]["pages"], [8, 17])
         self.assertEqual(result["coverage"]["relation_scope"]["device_candidates_created"], 0)
