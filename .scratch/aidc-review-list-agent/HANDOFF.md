@@ -1,10 +1,10 @@
 # AIDC 审图与清单 Agent：交接与重启规划
 
-> 交接日期：2026-12-06  
-> 当前状态：**轻量化原型已贯通到四条待确认设备候选；读图轮次已停止；人工门均未通过**
-> 主工作区：`/home/hengyi/project/explore/3D`  
-> 主分支：`main`  
-> 交接前主分支提交：`75b665e`；交接文档提交以 `git log -1` 为准。
+> 交接日期：2026-12-06；最近更新：2026-12-08（票 11 符号路线泛化收口）  
+> 当前状态：**开发页 5–10、12–15、17–22 上多设备、多页型已跑通现有流水线到 440 条待确认 UPS 图元候选与 22179 条关系观察；人工门均未通过；锁定集、双人真值、真实项目未碰**
+> 主工作区：`/home/user/project/explore/3D`（2026-12-08 从 `/home/hengyi/...` 迁移到本服务器，worktree 已用 `git worktree repair` 修好）  
+> 主分支：`main`；远端 `origin=git@github.com:print-hell0world/aidc-review.git`（私有，SSH），已推送  
+> 最近主分支提交：以 `git log -1` 为准；票 11 的提交见 [commander-decisions.md 决定 6](commander-decisions.md)。
 
 ## 1. 一句话恢复入口
 
@@ -48,9 +48,34 @@
 
 ### 下一步
 
-- round 8 已收口，不再新增设备标签读图轮次；对比页同时保留整系统区无候选、低 DPI 误读、attempt 1 程序错误和小块成功。
+- 见 2.2 节：符号路线已泛化到开发页全部页型；下一步是用图例符号作模板给平面页的簇命名，以及按 owner 安排做人工确认。
 - 第 6 步等 owner 安排两位工程师独立建真值、仲裁及首次正式运行签字人；不要自行启动锁定集。
 - 真实项目接入前的安全与部署边界由 owner 回来后决定；指挥决定继续追加到 `commander-decisions.md`。
+
+## 2.2 符号路线泛化交接（2026-12-08）
+
+### 12-07 下午做了什么
+
+- 写出 UPS 图元双路线：R1 矢量外框＋内部闭合图形（`symbols.py`），R2 页 17 参考图元模板匹配，R3 只对 R1 失败页调 GLM（`symbols-fallback`）。`symbol_report.py` 生成对比表与抽查表。
+- 指挥抽查 40 个 R2 框全部包住 `UPS/600kVA` 图元；R3 的 21 条候选无 bbox；页 19 两路 0/0 被判为"裁错区域，非真阴性"。抽查结果已入库（`symbol-spot-check-2026-12-07.csv`、摘要）。
+- 写出 `relations.py`：长线观察与桥架材料观察，固定不生成设备候选。这 7 个提交当时没有文档，本次的 code-review 结论记在票 11 的 Comments。
+
+### 12-08 服务器迁移与收口（票 11）
+
+- 仓库从 `/home/hengyi/project/explore/3D` 迁到 `/home/user/project/explore/3D`；`.git/worktrees/*/gitdir` 仍指旧路径，用 `git worktree repair` 修好，没有 prune。旧机器 `/tmp/opencode` 下的运行产物已不在，本机只剩 `.runs/review-2026-12-07/`（源图、round-7／round-8-equipment、图签／系统区实验）。
+- 远端 `origin` 已建并推送；提交身份沿用仓库级 `OpenCode Agent`；gh 未登录，不开 PR。
+- owner 2026-12-08 改方向为"泛化优先、验证后置"：不做逐框目视核对，把符号路线扩到更多设备类型与页型，验收线是开发页上多设备、多页型跑通现有流水线到工作台人工门（决定 6）。
+- 修了三处会阻碍复验的问题：R2 的 `TM_CCORR_NORMED`＋0.60 阈值在大白底上产生 23M 候选导致页 19 超时（恢复 `TM_CCOEFF_NORMED`＋局部极大值）；R1 的区域过滤把 pt 与 px 直接比较导致旧表 R1 偏低（修复后 17–22 两路逐页相等）；`relations.py` 写死 `/tmp/opencode` 路径且长线坐标在旋转 90° 的平面页上错位（改 output-dir、`native_evidence`）。
+- 新增：`DEVELOPMENT_PAGES` 与 `prepare --mode development`；复合图元簇发现；`symbols --pages/--region`；`native_material_text` 观察；`symbols-integrate`；`showcase`。测试从 27 个增加到 42 个。
+- 运行产物（均在本机 `.runs/review-2026-12-07/`，不入库）：`symbols/round-2`（固定区域）、`symbols/round-2-full`（17–22 整页）、`symbols/plan-round-1`（平面页整页）、`symbols-auto-page/round-2`（页 19）、`relations/round-1`、`runs/development-symbols/round-1`（三路）与 `round-1-symbols`（整合后，result SHA-256 见 README）、`showcase/`。
+- 数量与结论边界见 [符号路线泛化数量表](assets/symbol-route-2026-12-08.md)、[关系观察数量表](assets/relations-observations-2026-12-08.md) 和 [票 11](issues/11-symbol-route-consolidation.md)。R3 本次未运行（无密钥）。
+
+### 下一步（与 prototype-status 同步）
+
+1. 平面页的簇里有几类在多页以相同坐标出现（20×20×2、10×10×1／×2 等），很可能是图例或图签区的固定符号：用图例符号作模板给平面页的簇命名，是泛化的下一步。
+2. 440 条 UPS 图元候选和 4 个 round 8 变压器候选都在工作台等人工门；命名簇（变压器／发电机／断路器）是人工确认节点，程序不做。
+3. OCR 在平面页上不足以做桥架材料观察（只有说明栏误字），下一步改用原生文本层与图例符号。
+4. 第 6 步、锁定集、真实项目仍等 owner 安排，不以开发页结果替代。
 
 ## 3. 仓库、分支与 worktree
 
@@ -65,7 +90,7 @@
   - `75b665e`：登记权威审查依据研究。
 - 交接时主工作区和四个研究 worktree 均无未提交变更。
 - 仓库使用仓库级提交身份 `OpenCode Agent <opencode-agent@localhost>`，未修改全局 Git 身份。
-- 当前**没有远程仓库**，所有提交和分支只保存在本机；未推送、未建 PR。
+- 2026-12-08 起远端 `origin=git@github.com:print-hell0world/aidc-review.git`（私有）已建并推送 `main`；研究分支与 `prototype/08-review-workbench` 未推送；gh 未登录，不开 PR。
 - `.worktrees/` 已在 `.gitignore` 中排除，避免嵌套 worktree 污染主工作区状态。
 
 ### 3.2 四个研究 worktree
@@ -85,7 +110,7 @@
 git show research/01-reference-drawings:.scratch/aidc-review-list-agent/assets/research/01-reference-drawings.md
 ```
 
-其他研究分支使用相同路径规则。不要因 `/tmp/opencode` 被清理而认为研究丢失；临时 PDF 和渲染图不是交接依赖，研究报告记录了原始 URL、哈希与复核命令。
+其他研究分支使用相同路径规则。不要因 `/tmp/opencode` 被清理而认为研究丢失；临时 PDF 和渲染图不是交接依赖，研究报告记录了原始 URL、哈希与复核命令。2026-12-08 迁移后，`/tmp/opencode` 产物已不在本机，本机运行产物只在 `.runs/review-2026-12-07/`。
 
 ## 4. 已完成研究及资产入口
 
@@ -107,20 +132,11 @@ git show research/01-reference-drawings:.scratch/aidc-review-list-agent/assets/r
 
 ## 5. 决策票状态与阻塞关系
 
-《首个端到端验证切片是什么》已解决，不要重复认领，也不要仅因恢复交接就自动启动其中的读图运行。
+2026-12-08：票 01–10 全部 `resolved`；票 11（[UPS 符号双路线与母线—桥架关系观察如何收口](issues/11-symbol-route-consolidation.md)，`Type: prototype`）为指挥决定 6 分派的收口票，本次已 `resolved`。
 
-### 当前 frontier：可直接推进
-
-- [真实项目评测数据与授权是否可用](issues/06-evaluation-data-access.md)：无阻塞；开发 agent 形成数据与授权问题清单，由指挥审核并转达 owner；无指挥另行指定时为默认下一票。
-- [真实项目的数据安全与部署边界是什么](issues/07-security-deployment.md)：无阻塞；开发 agent 先区分硬约束与偏好的候选项，由指挥审核并转达 owner。
-- [审查工作台如何支持专业复核](issues/08-review-workbench.md)：首个切片已解决，阻塞已解除；按 `prototype` 类型和指挥分派执行。
-
-### 仍被阻塞
-
-- [首版混合技术路线如何组合](issues/09-hybrid-route.md)：首个切片已解决，仍等待《真实项目的数据安全与部署边界是什么》。
-- [路线规格是否足以进入原型验证](issues/10-route-spec-gate.md)：仍等待数据授权、部署边界、工作台原型和技术路线收口。
-
-开放票均未认领。不要根据文件编号跳过指挥明确指定的票；若指挥没有指定，按 tracker 规则选择当前 frontier 中排在最前的《真实项目评测数据与授权是否可用》。
+- 不要仅因恢复交接就自动启动任何读图运行；第 6 步双人真值、仲裁、锁定集与真实项目关卡仍等 owner。
+- 新的泛化工作（给平面页的簇命名、图例符号作模板）需要指挥另开票并登记决定；开发 agent 不自行扩展范围。
+- 开放票均未认领。不要根据文件编号跳过指挥明确指定的票；若指挥没有指定，先向指挥确认 frontier。
 
 ## 6. 后续决策票的具体恢复步骤
 
@@ -134,15 +150,13 @@ git show research/01-reference-drawings:.scratch/aidc-review-list-agent/assets/r
 
 ## 7. 后续建议顺序
 
-按依赖与指挥分派推进：
+按依赖与指挥分派推进（2026-12-08 更新）：
 
-1. 《真实项目评测数据与授权是否可用》；
-2. 《真实项目的数据安全与部署边界是什么》；
-3. 《审查工作台如何支持专业复核》——一次性原型，不实施生产系统；
-4. 《首版混合技术路线如何组合》；
-5. 《路线规格是否足以进入原型验证》。
+1. 票 11 已完成：符号路线泛化到开发页全部页型并进入三层 JSON 与工作台。
+2. 下一步候选（需指挥开票）：图例符号作模板给平面页簇命名；桥架材料观察改用原生文本层；R3 在有密钥时按决定 6 的边界补跑。
+3. 第 6 步双人真值、仲裁、锁定集与真实项目关卡仍等 owner 安排。
 
-如果指挥指定其他已解锁票，以指挥分派为准。若再次并行开展 AFK 研究或任务，为每个代理单独创建 `research/*` 或相应任务分支及 `.worktrees/` 下的本地 worktree；不要共享可写工作区。
+如果指挥指定其他票，以指挥分派为准。若再次并行开展 AFK 研究或任务，为每个代理单独创建 `research/*` 或相应任务分支及 `.worktrees/` 下的本地 worktree；不要共享可写工作区。
 
 ## 8. 不得丢失的边界与风险
 
@@ -158,8 +172,9 @@ git show research/01-reference-drawings:.scratch/aidc-review-list-agent/assets/r
 ## 9. 恢复检查命令
 
 ```bash
-cd /home/hengyi/project/explore/3D
+cd /home/user/project/explore/3D
 git status --short --branch
+git worktree list   # 五个 .worktrees/* 应不再显示 prunable；若显示，用 git worktree repair .worktrees/<name> 修，不要 prune
 git worktree list
 git log --oneline --decorate -8
 for d in .worktrees/*; do git -C "$d" status --short --branch; done

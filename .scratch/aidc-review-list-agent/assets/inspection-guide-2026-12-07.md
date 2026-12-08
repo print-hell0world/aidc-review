@@ -8,7 +8,7 @@
 绝对路径：
 
 ```text
-/home/hengyi/project/explore/3D/.runs/review-2026-12-07
+/home/user/project/explore/3D/.runs/review-2026-12-07
 ```
 
 `.runs/` 已加入 `.gitignore`，所以 PDF、页面图、模型输入图和运行输出会保留在本机，但不会进入 Git。GLM 密钥与 baseURL 没有写入这些文件。
@@ -91,9 +91,9 @@ runs/review-2026-12-07/round-8-equipment
 启动工作台：
 
 ```bash
-cd /home/hengyi/project/explore/3D
+cd /home/user/project/explore/3D
 uv run python -m aidc_review serve \
-  --run-dir /home/hengyi/project/explore/3D/.runs/review-2026-12-07/runs/review-2026-12-07/round-8-equipment \
+  --run-dir /home/user/project/explore/3D/.runs/review-2026-12-07/runs/review-2026-12-07/round-8-equipment \
   --host 127.0.0.1 --port 8765
 ```
 
@@ -127,9 +127,34 @@ uv run python -m aidc_review serve \
 - 最终设备结果 SHA-256：`890f439c20fe50189d7083a6f4c6c398047752d7d90d922bc97359c39f8c41ac`。
 - 工作台已做只读启动验证：HTML 可打开，四候选与四人工门均保持 pending。
 
+## 6.1 2026-12-08 新增：符号路线泛化（开发页 5–10、12–15、17–22）
+
+机器已从 `/home/hengyi/...` 迁到 `/home/user/...`；上面的 12-07 产物随 `.runs/review-2026-12-07/` 一起在本机，`/tmp/opencode` 不再存在。新增目录：
+
+| 目录 | 含义 | 建议检查方式 |
+|---|---|---|
+| `symbols/round-2/` | 17–22 固定设备明细区的两路复跑（页 19 仍为 0/0，固定区域裁错） | `symbol-results.json` 看 `vector_count`／`render_count` |
+| `symbols/round-2-full/` | 17–22 整页两路＋复合图元簇 | 两路逐页相等：90／90／40／90／80／50；`clusters` 是未命名的图元簇 |
+| `symbols/plan-round-1/` | 平面页 5–10、12–15 整页 | UPS 图元两路均为 0；簇表见数量表第 4.2 节 |
+| `symbols-auto-page/round-2/` | 页 19 按页定位设备区 | `auto-region-result.json`：right_two_thirds，R1／R2 均为 40 |
+| `relations/round-1/` | 5–10、12–15 的长线／原生材料文字／OCR 材料文字 | 每页 `device_candidates_created=0`；页面图在 `pages/` |
+| `runs/development-symbols/round-1/` | 开发页 16 页的三路运行（GLM `blocked`） | `route-status-*.json`、`result.json` |
+| `runs/development-symbols/round-1-symbols/` | 整合后：440 个 UPS 图元实体、440 条 `pending` 候选、22179 条关系观察 | `result.json`、`exports/equipment-items.csv`、`gates.json`（全部 pending） |
+| `showcase/` | 12 张带框裁图＋`showcase.json`＋`result.json`＋三路数量表 | 给讲解 HTML 用；裁图是候选展示，不是核对 |
+
+启动整合后的工作台：
+
+```bash
+cd /home/user/project/explore/3D
+uv run python -m aidc_review serve   --run-dir /home/user/project/explore/3D/.runs/review-2026-12-07/runs/development-symbols/round-1-symbols   --host 127.0.0.1 --port 8765
+```
+
+按决定 6（泛化优先、验证后置），本次没有做逐框目视核对；12-07 的 40 框抽查结论保留在 `symbol-spot-check-summary-2026-12-07.md`。
+
 ## 7. 检查边界
 
 - 所有设备条目仍是候选，四个人工门未通过；只限练习页和四个已读对标签。
 - GLM 可能读对文字但没有有效坐标，也可能产生幻觉；不能单独作为清单或问题依据。
 - 图签区局部成功不等于整页、设备区或跨项目能力。
 - 双人独立真值、仲裁、正式锁定集、生产可用性和真实项目授权仍未开始。
+- 440 条 UPS 图元候选与所有簇、长线、材料文字都未经人工确认；两路相等不是真值；R1 缺省不证明无设备；R3 本次未运行。
