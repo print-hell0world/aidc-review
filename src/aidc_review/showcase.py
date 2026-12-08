@@ -10,7 +10,10 @@ from PIL import Image, ImageDraw
 
 def _unrotated_rect(page: pymupdf.Page, bbox_bl: list[float]) -> pymupdf.Rect:
     crop = page.cropbox
-    return pymupdf.Rect(bbox_bl[0] + crop.x0, crop.y0 + crop.height - bbox_bl[3], bbox_bl[2] + crop.x0, crop.y0 + crop.height - bbox_bl[1])
+    rect = pymupdf.Rect(bbox_bl[0] + crop.x0, crop.y0 + crop.height - bbox_bl[3], bbox_bl[2] + crop.x0, crop.y0 + crop.height - bbox_bl[1])
+    if rect.width < 1 or rect.height < 1:  # a straight line has no extent; give it one so clips and crops stay valid
+        rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5)
+    return rect
 
 
 def displayed_box(page: pymupdf.Page, bbox_bl: list[float], dpi: int) -> tuple[int, int, int, int]:
@@ -23,12 +26,12 @@ def displayed_box(page: pymupdf.Page, bbox_bl: list[float], dpi: int) -> tuple[i
 
 def crop_with_box(page: pymupdf.Page, bbox_bl: list[float], pad_pt: float, max_width: int) -> tuple[Image.Image, tuple[int, int, int, int], int]:
     rect = _unrotated_rect(page, bbox_bl)
-    clip = pymupdf.Rect(rect.x0 - pad_pt, rect.y0 - pad_pt, rect.x1 + pad_pt, rect.y1 + pad_pt) & page.cropbox
-    clip_bl = [clip.x0 - page.cropbox.x0, page.cropbox.height - (clip.y1 - page.cropbox.y0), clip.x1 - page.cropbox.x0, page.cropbox.height - (clip.y0 - page.cropbox.y0)]
-    clip_box = displayed_box(page, clip_bl, 72)
+    clip_unrotated = pymupdf.Rect(rect.x0 - pad_pt, rect.y0 - pad_pt, rect.x1 + pad_pt, rect.y1 + pad_pt) & page.cropbox
+    clip_bl = [clip_unrotated.x0 - page.cropbox.x0, page.cropbox.height - (clip_unrotated.y1 - page.cropbox.y0), clip_unrotated.x1 - page.cropbox.x0, page.cropbox.height - (clip_unrotated.y0 - page.cropbox.y0)]
+    clip_box = displayed_box(page, clip_bl, 72)  # PyMuPDF clips are given in displayed (rotated) coordinates
     width_pt = max(1, clip_box[2] - clip_box[0])
     dpi = max(24, min(150, int(72 * max_width / width_pt)))
-    pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+    pixmap = page.get_pixmap(dpi=dpi, clip=pymupdf.Rect(clip_box), alpha=False)
     image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     if image.width > max_width:
         ratio = max_width / image.width

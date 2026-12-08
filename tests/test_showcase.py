@@ -36,6 +36,13 @@ class ShowcaseTests(unittest.TestCase):
                 self.assertGreater(box_px[2], box_px[0])
                 inner = displayed_box(page, bbox_bl, dpi=72)
                 self.assertEqual(inner, (240, 100, 300, 140))
+                flat, flat_box, _ = crop_with_box(page, [100, 400 - 200, 300, 400 - 200], pad_pt=20, max_width=400)
+                self.assertGreater(flat.width, 0)
+                self.assertGreater(flat.height, 0)
+                self.assertGreaterEqual(flat_box[3] - flat_box[1], 0)
+                full, full_box, _ = crop_with_box(page, [0, 0, 600, 400], pad_pt=0, max_width=400)
+                self.assertEqual((full.width, full.height), (400, 600))  # displayed page is 400x600 after 90° rotation
+                self.assertEqual(full_box, (0, 0, 400, 600))
                 out = Path(tmp) / "showcase"
                 items = [{"id": "glyph-1", "page": 1, "label": "UPS 图元候选", "route": "native", "text": "", "bbox_pdf_pt_bl": bbox_bl, "note": "test"}]
                 summary = build_showcase(str(path), items, out, extras={"result.json": json.dumps({"ok": True})})
