@@ -2,6 +2,7 @@ from __future__ import annotations
 
 FIRST_PACKAGE_PAGES = tuple(range(2, 25))
 PRACTICE_PAGES = (8, 12, 17, 22)
+DEVELOPMENT_PAGES = tuple(range(5, 11)) + tuple(range(12, 16)) + tuple(range(17, 23))
 LOCKED_PAGES = (2, 3, 4, 11, 16, 23, 24)
 BOUNDARY_PAGES = (23, 24, 25, 26)
 ROUTE_IDS = ("native", "local_ocr", "multimodal")

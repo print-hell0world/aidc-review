@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -9,11 +9,37 @@ import numpy as np
 import pymupdf
 from PIL import Image
 
+from .config import DEVELOPMENT_PAGES
 from .io import write_json
-from .rendering import image_evidence
+from .rendering import image_evidence, native_evidence, pdf_bbox_to_image
 from .round8_labels import DETAIL_RELATIVE_FULL, crop_box_from_relative
 
 EXPECTED_UPS_PER_DETAIL = 10
+SYMBOL_DPI = 150
+TEMPLATE_SCALES = (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15)
+TEMPLATE_THRESHOLD = 0.74
+TEMPLATE_PEAK_CAP = 5000
+REGION_MODES = ("detail", "auto", "full")
+CLOSED_SHAPE_OPS = ("qu", "re")
+GRID_CELL_PT = 128.0
+
+
+@dataclass(frozen=True)
+class GlyphSpec:
+    """A closed outer shape containing smaller closed shapes; a named glyph is one size band of that structure."""
+
+    name: str
+    width_pt: tuple[float, float]
+    height_pt: tuple[float, float]
+    aspect: tuple[float, float]
+    min_inner: int
+    inner_max_width_ratio: float = 0.75
+    inner_max_height_ratio: float = 0.45
+    inner_region_height_ratio: float = 0.72
+    stroke_only: bool = True
+
+
+UPS_GLYPH = GlyphSpec("ups", (16, 21), (38, 47), (0.36, 0.53), 1)
 
 
 def rect_key(rect: pymupdf.Rect) -> tuple:
@@ -27,32 +53,86 @@ def dedupe_rects(rects: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
     return list(unique.values())
 
 
+def closed_shapes(drawings: list[dict]) -> list[tuple[pymupdf.Rect, str]]:
+    shapes = []
+    for drawing in drawings:
+        items = drawing.get("items") or []
+        if not items or items[0][0] not in CLOSED_SHAPE_OPS:
+            continue
+        rect = pymupdf.Rect(drawing["rect"])
+        if rect.width < 1 or rect.height < 1:
+            continue
+        shapes.append((rect, drawing["type"]))
+    return shapes
+
+
+def composite_glyphs(page: pymupdf.Page, max_outer_pt: float = 400.0) -> list[dict]:
+    """Every closed shape that fully contains at least one smaller closed shape, regardless of equipment type."""
+    shapes = closed_shapes(page.get_cdrawings())
+    grid: dict[tuple[int, int], list[pymupdf.Rect]] = {}
+    for rect, _ in shapes:
+        grid.setdefault((int(rect.x0 // GRID_CELL_PT), int(rect.y0 // GRID_CELL_PT)), []).append(rect)
+    glyphs = []
+    seen = set()
+    for rect, kind in shapes:
+        if max(rect.width, rect.height) > max_outer_pt or rect_key(rect) in seen:
+            continue
+        inners = []
+        for cx in range(int(rect.x0 // GRID_CELL_PT), int(rect.x1 // GRID_CELL_PT) + 1):
+            for cy in range(int(rect.y0 // GRID_CELL_PT), int(rect.y1 // GRID_CELL_PT) + 1):
+                for inner in grid.get((cx, cy), []):
+                    if inner is rect or inner.width >= rect.width * 0.9 or inner.height >= rect.height * 0.9:
+                        continue
+                    if inner.x0 >= rect.x0 and inner.x1 <= rect.x1 and inner.y0 >= rect.y0 and inner.y1 <= rect.y1:
+                        inners.append(inner)
+        if inners:
+            seen.add(rect_key(rect))
+            glyphs.append({"rect": rect, "type": kind, "inners": dedupe_rects(inners), "inner_count": len(dedupe_rects(inners))})
+    return glyphs
+
+
+def match_spec(glyphs: list[dict], spec: GlyphSpec) -> list[dict]:
+    matched = []
+    for glyph in glyphs:
+        rect = glyph["rect"]
+        if spec.stroke_only and glyph["type"] != "s":
+            continue
+        if not (spec.width_pt[0] <= rect.width <= spec.width_pt[1] and spec.height_pt[0] <= rect.height <= spec.height_pt[1]):
+            continue
+        if not (spec.aspect[0] <= rect.width / rect.height <= spec.aspect[1]):
+            continue
+        qualifying = [
+            inner for inner in glyph["inners"]
+            if inner.width <= rect.width * spec.inner_max_width_ratio
+            and inner.height <= rect.height * spec.inner_max_height_ratio
+            and inner.y0 >= rect.y0 and inner.y1 <= rect.y0 + rect.height * spec.inner_region_height_ratio
+        ]
+        if len(qualifying) < spec.min_inner:
+            continue
+        matched.append({"kind": spec.name, "spec": spec.name, "rect": rect, "inners": qualifying, "inner_count": len(qualifying)})
+    return matched
+
+
+def cluster_glyphs(glyphs: list[dict]) -> list[dict]:
+    """Group composite glyphs by 10 pt size band and inner count so symbol types can be counted before anyone names them."""
+    buckets = {}
+    for glyph in glyphs:
+        rect = glyph["rect"]
+        size = (int(round(rect.width / 10.0)) * 10, int(round(rect.height / 10.0)) * 10)
+        key = (size, glyph["inner_count"])
+        bucket = buckets.setdefault(key, {"size_pt": size, "inner_count": glyph["inner_count"], "count": 0, "sample_rect": [rect.x0, rect.y0, rect.x1, rect.y1]})
+        bucket["count"] += 1
+    return sorted(buckets.values(), key=lambda item: (-item["count"], -item["size_pt"][0] * item["size_pt"][1], item["size_pt"], item["inner_count"]))
+
+
+def glyph_candidate(page: pymupdf.Page, glyph: dict) -> dict:
+    rect = glyph["rect"]
+    evidence = native_evidence(page, [rect.x0, rect.y0, rect.x1, rect.y1])
+    return {"kind": glyph["kind"], "bbox": evidence["bbox"], "inner_count": glyph["inner_count"], "evidence": evidence}
+
+
 def vector_ups_candidates(page: pymupdf.Page) -> list[dict]:
-    drawings = page.get_drawings()
-    candidates = []
-    for outer in drawings:
-        rect = outer["rect"]
-        if outer["type"] != "s" or not outer["items"] or outer["items"][0][0] != "qu":
-            continue
-        if not (16 <= rect.width <= 21 and 38 <= rect.height <= 47 and 0.36 <= rect.width / rect.height <= 0.53):
-            continue
-        inner_quads = []
-        for inner in drawings:
-            box = inner["rect"]
-            if inner["type"] != "s" or not inner["items"] or inner["items"][0][0] != "qu":
-                continue
-            if box.width > rect.width * 0.75 or box.height > rect.height * 0.45:
-                continue
-            if box.x0 >= rect.x0 and box.x1 <= rect.x1 and box.y0 >= rect.y0 and box.y1 <= rect.y0 + rect.height * 0.72:
-                inner_quads.append(inner)
-        if inner_quads:
-            candidates.append({"rect": rect, "inner_quads": inner_quads, "shape_score": 1.0})
-    deduped = dedupe_rects([item["rect"] for item in candidates])
-    result = []
-    for rect in deduped:
-        evidence = image_evidence(page, [rect.x0, rect.y0, rect.x1, rect.y1], 72)
-        result.append({"kind": "ups", "bbox": [rect.x0, rect.y0, rect.x1, rect.y1], "evidence": evidence})
-    return result
+    return [glyph_candidate(page, glyph) for glyph in match_spec(composite_glyphs(page), UPS_GLYPH)]
 
 
 def template_from_page(page: pymupdf.Page, output: Path) -> Path:
@@ -92,11 +172,6 @@ def non_max_suppression(candidates: list[dict], iou_threshold=0.2) -> list[dict]
     return result
 
 
-TEMPLATE_SCALES = (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15)
-TEMPLATE_THRESHOLD = 0.74
-TEMPLATE_PEAK_CAP = 5000
-
-
 def template_peaks(matched: np.ndarray, threshold: float, cap: int, radius: int) -> list[dict]:
     """Keep only local maxima above the threshold, best first, never more than cap."""
     kernel = np.ones((2 * radius + 1, 2 * radius + 1), dtype=np.uint8)
@@ -127,27 +202,57 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
     return non_max_suppression(candidates)
 
 
+def region_pixels(page: pymupdf.Page, pixmap: pymupdf.Pixmap, mode: str) -> tuple[tuple[int, int, int, int], dict]:
+    if mode == "detail":
+        return crop_box_from_relative(pixmap.width, pixmap.height), {"mode": mode, "relative": DETAIL_RELATIVE_FULL}
+    if mode == "full":
+        return (0, 0, pixmap.width, pixmap.height), {"mode": mode}
+    if mode == "auto":
+        location = locate_equipment_region(page)
+        return pdf_rect_to_pixel_box(page, location["box"], SYMBOL_DPI), {"mode": mode, **location}
+    raise ValueError(f"unknown region mode: {mode}")
+
+
 def run_symbol_experiment(args: argparse.Namespace) -> dict:
     source = Path(args.pdf).resolve()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
+    numbers = [int(value) for value in args.pages] if args.pages else list(range(17, 23))
+    unknown = [number for number in numbers if number not in DEVELOPMENT_PAGES]
+    if unknown:
+        raise ValueError(f"symbol experiment only accepts development pages, got {unknown}")
+    mode = args.region
     with pymupdf.open(source) as document:
         template_path = template_from_page(document[16], output / "ups-template.png")
         template = cv2.imread(str(template_path))
         pages = {}
-        for number in range(17, 23):
+        for number in numbers:
             page = document[number - 1]
-            with pymupdf.open(source) as _:
-                pass
-            pix = page.get_pixmap(dpi=150, alpha=False)
-            full = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            detail_box = crop_box_from_relative(full.width, full.height)
-            vector = [item for item in vector_ups_candidates(page) if _inside_detail(item["bbox"], detail_box)]
-            render = render_ups_candidates(page, template, 150, detail_box)
-            pages[number] = {"vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render}
+            glyphs = composite_glyphs(page)
+            clusters = cluster_glyphs(glyphs)
+            vector_all = [glyph_candidate(page, glyph) for glyph in match_spec(glyphs, UPS_GLYPH)]
+            pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
+            region_px, region_info = region_pixels(page, pixmap, mode)
+            vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), region_px)]
+            render = render_ups_candidates(page, template, SYMBOL_DPI, region_px)
+            pages[number] = {
+                "region": {**region_info, "pixel_box": region_px, "render_dpi": SYMBOL_DPI},
+                "composite_glyph_count": len(glyphs), "clusters": clusters,
+                "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render),
+                "vector": vector, "render": render,
+            }
             write_json(output / f"p{number:03d}-symbols.json", pages[number])
     write_json(output / "symbol-results.json", pages)
     return pages
+
+
+def _center_px(page: pymupdf.Page, bbox_pdf_pt_bl: list[float], dpi: int) -> tuple[float, float]:
+    x0, y0, x1, y1 = pdf_bbox_to_image(page, bbox_pdf_pt_bl, dpi)
+    return ((x0 + x1) / 2, (y0 + y1) / 2)
+
+
+def _inside_region(center: tuple[float, float], region_px: tuple[int, int, int, int]) -> bool:
+    return region_px[0] <= center[0] <= region_px[2] and region_px[1] <= center[1] <= region_px[3]
 
 
 def _inside_detail(bbox: list[float], detail_box: tuple[int, int, int, int]) -> bool:
@@ -202,6 +307,7 @@ def locate_equipment_region(page: pymupdf.Page) -> dict:
                 score += 1
         candidates.append({"name": name, "box": tuple(int(value) for value in box), "score": score})
     best = max(candidates, key=lambda item: item["score"])
+    best["candidates"] = candidates
     return best
 
 
@@ -209,32 +315,45 @@ def pdf_box_to_pixels(box: tuple[int, int, int, int], dpi: int) -> tuple[int, in
     return tuple(int(round(value * dpi / 72.0)) for value in box)
 
 
+def pdf_rect_to_pixel_box(page: pymupdf.Page, rect: tuple[float, float, float, float], dpi: int) -> tuple[int, int, int, int]:
+    """Map an unrotated PDF-point rectangle to displayed pixels, following the page rotation."""
+    scale = dpi / 72.0
+    points = []
+    for x, y in ((rect[0], rect[1]), (rect[2], rect[3])):
+        rotated = pymupdf.Point(x - page.cropbox.x0, y - page.cropbox.y0) * page.rotation_matrix
+        points.append((rotated.x * scale, rotated.y * scale))
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return (int(round(min(xs))), int(round(min(ys))), int(round(max(xs))), int(round(max(ys))))
+
+
 def run_auto_symbol_page(args: argparse.Namespace) -> dict:
     source = Path(args.pdf).resolve()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     number = args.page
-    if number != 19:
-        raise ValueError("automatic region recovery is currently scoped to page 19")
+    if number not in DEVELOPMENT_PAGES:
+        raise ValueError(f"automatic region recovery only accepts development pages, got {number}")
     with pymupdf.open(source) as document:
         page = document[number - 1]
-        location = locate_equipment_region(page)
         template_path = template_from_page(document[16], output / "ups-template.png")
         template = cv2.imread(str(template_path))
-        dpi = 150
-        pixel_box = pdf_box_to_pixels(location["box"], dpi)
-        vector = [item for item in vector_ups_candidates(page) if _inside_detail(item["bbox"], location["box"])]
-        render = render_ups_candidates(page, template, dpi, pixel_box)
-        write_json(output / "auto-region-result.json", {"page": number, "location": {**location, "pixel_box": pixel_box}, "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
-        pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+        glyphs = composite_glyphs(page)
+        vector_all = [glyph_candidate(page, glyph) for glyph in match_spec(glyphs, UPS_GLYPH)]
+        pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
+        pixel_box, location = region_pixels(page, pixmap, "auto")
+        vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), pixel_box)]
+        render = render_ups_candidates(page, template, SYMBOL_DPI, pixel_box)
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         image.crop(pixel_box).save(output / "auto-region.png")
+        write_json(output / "auto-region-result.json", {"page": number, "location": {**location, "pixel_box": pixel_box}, "composite_glyph_count": len(glyphs), "clusters": cluster_glyphs(glyphs), "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
+        result = {"location": {**location, "pixel_box": pixel_box}, "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render)}
         if args.fallback:
             from .system_region import glm_system
-            fallback = glm_system(output / "auto-region.png", page, pixel_box, dpi)
+            fallback = glm_system(output / "auto-region.png", page, pixel_box, SYMBOL_DPI)
             write_json(output / "auto-region-fallback.json", fallback)
-            return {"location": location, "vector_count": len(vector), "render_count": len(render), "fallback": fallback}
-    return {"location": location, "vector_count": len(vector), "render_count": len(render)}
+            result["fallback"] = fallback
+    return result
 
 
 def add_symbol_fallback_parser(subparsers) -> None:
@@ -257,6 +376,8 @@ def add_auto_symbol_parser(subparsers) -> None:
 def add_symbol_parser(subparsers) -> None:
     parser = subparsers.add_parser("symbols", help="compare vector and rendered UPS glyph readers on development pages")
     parser.add_argument("--pdf", required=True)
+    parser.add_argument("--pages", nargs="+", type=int)
+    parser.add_argument("--region", choices=REGION_MODES, default="detail")
     parser.add_argument("--output-dir", required=True)
-    parser.set_defaults(handler=lambda args: print(run_symbol_experiment(args)))
+    parser.set_defaults(handler=lambda args: print({number: {"vector_count": item["vector_count"], "render_count": item["render_count"]} for number, item in run_symbol_experiment(args).items()}))
     add_symbol_fallback_parser(subparsers)
