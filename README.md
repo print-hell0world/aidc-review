@@ -176,6 +176,8 @@ uv run python -m aidc_review showcase --pdf $PDF --items <items.json> --output-d
 
 `items.json` 每项含 `id、page、label、route、text、bbox_pdf_pt_bl、note`；裁图只取开发页，jpg 宽 ≤1200px，附 `showcase.json`。裁图只是候选的展示，不是核对结果。
 
-### 本次数量（2026-12-08）
+### 本次数量（2026-12-08/09）
 
-见 [符号路线泛化数量表](.scratch/aidc-review-list-agent/assets/symbol-route-2026-12-08.md) 与 [关系观察数量表](.scratch/aidc-review-list-agent/assets/relations-observations-2026-12-08.md)：系统图页 17–22 整页两路逐页相等（90／90／40／90／80／50），页 19 按页定位后 40／40；平面页 5–10、12–15 的 UPS 图元两路均为 0；关系观察 22179 条，`device_candidates_created` 全为 0；开发页运行 `development-symbols/round-1-symbols` 有 440 个 UPS 图元实体与 440 条 `pending` 候选，四道人工门均未通过。所有结果只在强电卷公开图纸上成立，不构成生产可用证据。
+见 [符号路线泛化数量表](.scratch/aidc-review-list-agent/assets/symbol-route-2026-12-08.md)、[关系观察数量表](.scratch/aidc-review-list-agent/assets/relations-observations-2026-12-08.md) 与 [给设备图元命名数量表](.scratch/aidc-review-list-agent/assets/named-glyphs-2026-12-08.md)：系统图页 17–22 UPS 整页两路逐页相等（90／90／40／90／80／50），变压器 18／18／8／18／16／10（R1 与组框数逐页相等），发电机 17／17／8／18／16／10，断路器"×"组内 13／组；平面页 5–10、12–15 四类图元两路均为 0；关系观察 22179 条，`device_candidates_created` 全为 0；开发页运行 `development-symbols/round-1-named-glyphs` 有 1468 个图元实体（UPS 440、断路器 860、变压器 82、发电机 86）与 1468 条 `pending` 候选，四道人工门均未通过。所有结果只在强电卷公开图纸上成立，不构成生产可用证据。
+
+重任务（页 9 有 487 万条矢量路径，峰值约 8 GB）一律串行，并用 `systemd-run --user --property=MemoryMax=10G ...` 跑，避免并行把内存打满。

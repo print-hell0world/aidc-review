@@ -1,10 +1,10 @@
 # AIDC 审图与清单 Agent：交接与重启规划
 
 > 交接日期：2026-12-06；最近更新：2026-12-08（票 11 符号路线泛化收口）  
-> 当前状态：**开发页 5–10、12–15、17–22 上多设备、多页型已跑通现有流水线到 440 条待确认 UPS 图元候选与 22179 条关系观察；人工门均未通过；锁定集、双人真值、真实项目未碰**
+> 当前状态：**开发页 5–10、12–15、17–22 上多设备、多页型已跑通现有流水线到 1468 条待确认图元候选（UPS 440、断路器 860、变压器 82、发电机 86）与 22179 条关系观察；人工门均未通过；锁定集、双人真值、真实项目未碰**
 > 主工作区：`/home/user/project/explore/3D`（2026-12-08 从 `/home/hengyi/...` 迁移到本服务器，worktree 已用 `git worktree repair` 修好）  
 > 主分支：`main`；远端 `origin=git@github.com:print-hell0world/aidc-review.git`（私有，SSH），已推送  
-> 最近主分支提交：以 `git log -1` 为准；票 11 的提交见 [commander-decisions.md 决定 6](commander-decisions.md)。
+> 最近主分支提交：以 `git log -1` 为准；票 11、12 的提交见 [commander-decisions.md 决定 6、7](commander-decisions.md)。
 
 ## 1. 一句话恢复入口
 
@@ -66,15 +66,29 @@
 - 远端 `origin` 已建并推送；提交身份沿用仓库级 `OpenCode Agent`；gh 未登录，不开 PR。
 - owner 2026-12-08 改方向为"泛化优先、验证后置"：不做逐框目视核对，把符号路线扩到更多设备类型与页型，验收线是开发页上多设备、多页型跑通现有流水线到工作台人工门（决定 6）。
 - 修了三处会阻碍复验的问题：R2 的 `TM_CCORR_NORMED`＋0.60 阈值在大白底上产生 23M 候选导致页 19 超时（恢复 `TM_CCOEFF_NORMED`＋局部极大值）；R1 的区域过滤把 pt 与 px 直接比较导致旧表 R1 偏低（修复后 17–22 两路逐页相等）；`relations.py` 写死 `/tmp/opencode` 路径且长线坐标在旋转 90° 的平面页上错位（改 output-dir、`native_evidence`）。
-- 新增：`DEVELOPMENT_PAGES` 与 `prepare --mode development`；复合图元簇发现；`symbols --pages/--region`；`native_material_text` 观察；`symbols-integrate`；`showcase`。测试从 27 个增加到 41 个。
+- 新增：`DEVELOPMENT_PAGES` 与 `prepare --mode development`；复合图元簇发现；`symbols --pages/--region`；`native_material_text` 观察；`symbols-integrate`；`showcase`。测试从 27 个增加到 50 个（票 12 后）。
 - 运行产物（均在本机 `.runs/review-2026-12-07/`，不入库）：`symbols/round-2`（固定区域）、`symbols/round-2-full`（17–22 整页）、`symbols/plan-round-1`（平面页整页）、`symbols-auto-page/round-2`（页 19）、`relations/round-1`、`runs/development-symbols/round-1`（三路）与 `round-1-symbols`（整合后，result SHA-256 见 README）、`showcase/`。
 - 数量与结论边界见 [符号路线泛化数量表](assets/symbol-route-2026-12-08.md)、[关系观察数量表](assets/relations-observations-2026-12-08.md) 和 [票 11](issues/11-symbol-route-consolidation.md)。R3 本次未运行（无密钥）。
 
 ### 下一步（与 prototype-status 同步）
 
-1. 平面页的簇里有几类在多页以相同坐标出现（20×20×2、10×10×1／×2 等），很可能是图例或图签区的固定符号：用图例符号作模板给平面页的簇命名，是泛化的下一步。
-2. 440 条 UPS 图元候选和 4 个 round 8 变压器候选都在工作台等人工门；命名簇（变压器／发电机／断路器）是人工确认节点，程序不做。
-3. OCR 在平面页上不足以做桥架材料观察（只有说明栏误字），下一步改用原生文本层与图例符号。
+见 2.3 节：票 12 已给变压器、发电机、断路器命名；下一步是平面页轮廓块的命名（图例符号作模板）、`GYCT-` 规格的字形映射、人工确认。
+
+## 2.3 票 12：给设备图元命名（2026-12-08/09）
+
+- 决定 7：继续命名设备图元，验证仍后置；R3 这台机器没有密钥，不做。
+- 图面依据：变压器＝上下相切的两个 6.6pt 贝塞尔圆（上圆内 Δ，下圆内 Y），旁有 `MLVR…-TR…`／`3150kVA`；发电机＝页 22 顶部"第13组柴油发电机(9用1备)"的双层多边形环内含 `1800kW`；断路器＝导线上的"×"记号，旁有 `KB1/KB2`、`KA1/KA2`、`QF…/AF…` 代码。
+- 方法：R1 矢量形状特征（圆对／环内环／×）＋R2 第二路（ups／transformer／generator 用参考图元模板；breaker 用组框 360dpi OCR 的相邻代码）；两路命中才成实体，只有一路的留观察层。`symbols --specs`、`symbols-integrate` 已支持四类。
+- 数量：系统图页 17–22 变压器 18/18/8/18/16/10（R1 与组框数逐页相等，round 8 的 4 个标签都被读到），发电机 17/17/8/18/16/10，断路器"×"297/297/135/297/270/162（组内 13／组，约 75% 读到代码）；平面页三类图元两路一致为 0（以轮廓块表示）。`round-1-named-glyphs`：1468 实体／1468 `pending` 候选，32526 条观察，四门 pending。展示包 17 张裁图。
+- 桥架材料观察以原生文本层为主：已做（按行合并、取可读前缀：`GYCT-` 518、`UPS` 374）；`GYCT-` 后的规格是无映射字体，读不出。
+- 运行纪律：Orca 守护进程多次被内核 OOM 连带杀掉，根因是并行重任务打满 15 GB；此后重任务一律串行，用 `systemd-run --user --property=MemoryMax=10G` 跑（它不在 Orca 终端作用域里），短命令查看；页 9 的内存峰值已从 >10 GB 降到 7.9 GB（修复重复取矢量列表、OCR 懒加载、模板分带）。
+- 运行产物（`.runs/review-2026-12-07/`）：`symbols/round-3-full`（17–22 四类）、`symbols/plan-round-2`（平面页四类）、`relations/round-2`（按行原生材料）、`runs/development-symbols/round-1-named-glyphs`、`showcase/`。
+
+### 下一步
+
+1. 平面页的设备以轮廓块（票 11 的簇，如 170×280×8、260×90×100）表示：用图例符号作模板给这些簇命名，是下一步。
+2. `GYCT-`／`UPS` 后的桥架规格文字是 AutoCAD 无映射字体，要读规格需字形映射或人工。
+3. 1468 条候选与 4 个 round 8 变压器候选都在工作台等人工门；相邻 OCR 文字只是旁证。
 4. 第 6 步、锁定集、真实项目仍等 owner 安排，不以开发页结果替代。
 
 ## 3. 仓库、分支与 worktree
@@ -132,7 +146,7 @@ git show research/01-reference-drawings:.scratch/aidc-review-list-agent/assets/r
 
 ## 5. 决策票状态与阻塞关系
 
-2026-12-08：票 01–10 全部 `resolved`；票 11（[UPS 符号双路线与母线—桥架关系观察如何收口](issues/11-symbol-route-consolidation.md)，`Type: prototype`）为指挥决定 6 分派的收口票，本次已 `resolved`。
+2026-12-08：票 01–10 全部 `resolved`；票 11（[UPS 符号双路线与母线—桥架关系观察如何收口](issues/11-symbol-route-consolidation.md)，决定 6）与票 12（[给设备图元命名](issues/12-name-equipment-glyphs.md)，决定 7）均已 `resolved`。
 
 - 不要仅因恢复交接就自动启动任何读图运行；第 6 步双人真值、仲裁、锁定集与真实项目关卡仍等 owner。
 - 新的泛化工作（给平面页的簇命名、图例符号作模板）需要指挥另开票并登记决定；开发 agent 不自行扩展范围。
