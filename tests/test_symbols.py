@@ -173,3 +173,26 @@ class AdjacentLabelTests(unittest.TestCase):
         self.assertEqual(breaker["adjacent_texts"], [])
         attach_adjacent_labels([breaker], [{"text": "*KB1", "score": 0.9, "rect": pymupdf.Rect(103, 99, 110, 102)}, {"text": "F9F8F6F5F3", "score": 0.7, "rect": pymupdf.Rect(104, 98, 130, 102)}])
         self.assertEqual(breaker["adjacent_texts"], ["*KB1", "F9F8F6F5F3"])
+
+
+class BandedTemplateTests(unittest.TestCase):
+    def test_small_bands_still_find_the_glyph_once(self):
+        from unittest.mock import patch
+        import cv2
+        from pathlib import Path
+        import tempfile
+        from aidc_review import symbols as module
+        doc = pymupdf.open()
+        page = doc.new_page(width=300, height=300)
+        page.draw_rect(pymupdf.Rect(100, 100, 118.6, 142.4), width=1)
+        page.draw_rect(pymupdf.Rect(104, 104, 114.6, 118), width=1)
+        page.draw_rect(pymupdf.Rect(200, 220, 218.6, 262.4), width=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            template = cv2.imread(str(module._save_template(page, pymupdf.Rect(99, 99, 119.6, 143.4), Path(tmp) / "t.png")))
+            whole = module.render_template_candidates(page, "ups", template, 150, (0, 0, 625, 625), scales=(1.0,))
+            with patch.object(module, "BAND_PX", 60):
+                banded = module.render_template_candidates(page, "ups", template, 150, (0, 0, 625, 625), scales=(1.0,))
+        self.assertEqual(len(whole), 2)
+        self.assertEqual(len(banded), 2)
+        for a, b in zip(sorted(whole, key=lambda c: c["bbox"][0]), sorted(banded, key=lambda c: c["bbox"][0])):
+            self.assertTrue(module.bbox_iou(a["evidence"]["bbox"], b["evidence"]["bbox"]) > 0.9, (a["bbox"], b["bbox"]))

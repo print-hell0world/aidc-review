@@ -399,24 +399,36 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
     return render_template_candidates(page, "ups", template, dpi, detail_box)
 
 
+BAND_PX = 2500  # template matching renders the region in horizontal bands so big plan pages never hold a full-page float map
+
+
 def render_template_candidates(page: pymupdf.Page, kind: str, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int], scales: tuple[float, ...] = TEMPLATE_SCALES) -> list[dict]:
-    pixmap = page.get_pixmap(dpi=dpi, alpha=False)
-    full = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
-    region = full[detail_box[1]:detail_box[3], detail_box[0]:detail_box[2]]
-    gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
+    """R2: rendered template matching over a displayed-pixel region; bands overlap by the largest template height and IoU-NMS removes duplicates."""
+    x0, y0, x1, y1 = detail_box
     template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
+    overlap = int(template.shape[0] * max(scales)) + 2
+    scale_pt = 72.0 / dpi
     candidates = []
-    for scale in scales:
-        scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        h, w = scaled.shape[:2]
-        if h >= gray.shape[0] or w >= gray.shape[1]:
-            continue
-        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
-        radius = max(1, min(h, w) // 4)
-        for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
-            x, y = peak["x"], peak["y"]
-            bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
-            candidates.append({"kind": kind, "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+    band_top = y0
+    while band_top < y1:
+        band_bottom = min(y1, band_top + BAND_PX + overlap)
+        clip = pymupdf.Rect(x0 * scale_pt, band_top * scale_pt, x1 * scale_pt, band_bottom * scale_pt)
+        pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+        gray = cv2.cvtColor(np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3), cv2.COLOR_RGB2GRAY)
+        for scale in scales:
+            scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            h, w = scaled.shape[:2]
+            if h >= gray.shape[0] or w >= gray.shape[1]:
+                continue
+            matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
+            radius = max(1, min(h, w) // 4)
+            for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
+                x, y = peak["x"], peak["y"]
+                bbox = [x0 + x, band_top + y, x0 + x + w, band_top + y + h]
+                candidates.append({"kind": kind, "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+        band_top += BAND_PX
+        if band_bottom >= y1:
+            break
     return non_max_suppression(candidates)
 
 
@@ -495,13 +507,19 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
             pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
             region_px, region_info = region_pixels(page, pixmap, mode)
             specs = {}
+            r1 = {}
             for spec in NAMED_GLYPHS:
                 if spec.name not in kinds:
                     continue
                 found = glyph_candidates(page, spec, drawings, groups)
                 if spec.name in ("breaker", "transformer") and groups:
                     attach_adjacent_labels(found, group_ocr_items(page, engine, groups, output / "label-ocr"))
-                vector_all = [_spec_candidate(page, item) for item in found]
+                r1[spec.name] = [_spec_candidate(page, item) for item in found]
+            del drawings  # the raw vector list is the largest object on dense plan pages; free it before rendering
+            for spec in NAMED_GLYPHS:
+                if spec.name not in kinds:
+                    continue
+                vector_all = r1[spec.name]
                 vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), region_px)]
                 render = render_template_candidates(page, spec.name, templates[spec.name], SYMBOL_DPI, region_px) if spec.name in templates else []
                 for item in vector:
