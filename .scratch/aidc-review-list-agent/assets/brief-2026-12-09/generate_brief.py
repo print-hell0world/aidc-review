@@ -232,7 +232,7 @@ def build():
 </section>
 <section class="slide" id="slide-6" data-title="认出符号" aria-label="第 6 屏：认出符号" tabindex="-1">
   <div class="frame"><div class="eyebrow">06 · 认出符号</div><h2>形状 + 模板，两种方法在同一处互证</h2><p class="lead">这是“直接拆文件”之后的下一步，不是另外两条读图路。</p>
-    <div class="two-col equal"><div class="panel"><h3>① 看形状特征</h3><img class="image" style="height:245px" src="__TRANSFORMER_GLYPH__" alt="变压器的圆对形状"><p>程序找外框、圆、环、“×”等图形特征，先找到可能的图元。</p></div><div class="panel"><h3>② 拿标准小图找相似</h3><img class="image" style="height:245px" src="__UPS__" alt="用作相似比对的真实图元"><p>本地程序做模板匹配，在同一位置找相似图形，印证第一种方法。</p></div></div>
+    <div class="two-col equal"><div class="panel"><h3>① 看形状特征</h3><img class="image" style="height:245px" src="__TRANSFORMER_GLYPH__" alt="变压器的圆对形状"><p>程序找外框、圆、环、“×”等图形特征，先找到可能的图元。</p></div><div class="panel"><h3>② 拿标准小图找相似</h3><img class="image" style="height:245px" src="__UPS__" alt="用作相似比对的真实图元"><p class="note">（该页原图为横放版式）</p><p>本地程序做模板匹配，在同一位置找相似图形，印证第一种方法。</p></div></div>
     <div class="conclusion"><b>断路器例外：</b>“×”太小，不做模板；改用“本机识字”读旁边的编号来印证。</div>
   </div>
 </section>
