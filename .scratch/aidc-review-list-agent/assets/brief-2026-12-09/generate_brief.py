@@ -110,6 +110,23 @@ def route_failures():
     return jpeg(canvas, 230_000)
 
 
+def template_scales():
+    """Show the actual eight scale ratios used by the local template matcher."""
+    source = Image.open(old.RUNS / "symbols" / "round-3-full" / "transformer-template.png").convert("RGB")
+    ratios = (0.35, 0.5, 0.65, 0.85, 0.95, 1.0, 1.05, 1.15)
+    canvas = Image.new("RGB", (1400, 500), "#f5f3ed")
+    draw = ImageDraw.Draw(canvas)
+    base = source.resize((round(source.width * 150 / source.height), 150), Image.Resampling.LANCZOS)
+    for i, ratio in enumerate(ratios):
+        x = 20 + (i % 4) * 345
+        y = 15 + (i // 4) * 245
+        draw.rounded_rectangle((x, y, x + 325, y + 220), radius=12, fill="#ffffff", outline="#c9d6cd", width=2)
+        tile = base.resize((max(1, round(base.width * ratio)), max(1, round(base.height * ratio))), Image.Resampling.LANCZOS)
+        canvas.paste(tile, (x + (325 - tile.width) // 2, y + 12 + (165 - tile.height) // 2))
+        text(draw, (x + 135, y + 185), f"{ratio:g}×", 23, "#087a5b")
+    return jpeg(canvas, 180_000)
+
+
 class SlideText(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -147,6 +164,7 @@ def build():
         "cover": jpeg(Image.open(ASSETS / "explainer-2026-12-08" / "00-page17-overview.jpg"), 180_000),
         "input": jpeg(Image.open(old.ROUND7 / "pages" / "p017-glm.jpg"), 190_000),
         "failures": route_failures(),
+        "template_scales": template_scales(),
     }
     evidence = {
         "ups": 1,
@@ -174,7 +192,7 @@ def build():
 </style>
 </head>
 <body class="presentation">
-<nav class="controls" aria-label="翻页控制"><button id="prev" aria-label="上一屏">←</button><span class="counter"><span id="current">1</span> / 7</span><button id="next" aria-label="下一屏">→</button><button id="mode">滚动阅读</button><span class="hint">方向键 / 滚轮</span></nav>
+<nav class="controls" aria-label="翻页控制"><button id="prev" aria-label="上一屏">←</button><span class="counter"><span id="current">1</span> / <span id="total">10</span></span><button id="next" aria-label="下一屏">→</button><button id="mode">滚动阅读</button><span class="hint">方向键 / 滚轮</span></nav>
 <nav class="dots" aria-label="屏导航"></nav>
 <main id="deck">
 <section class="slide" id="slide-1" data-title="这是什么" aria-label="第 1 屏：这是什么" tabindex="-1">
@@ -191,20 +209,20 @@ def build():
   </div>
 </section>
 <section class="slide" id="slide-3" data-title="输出是什么" aria-label="第 3 屏：输出是什么" tabindex="-1">
-  <div class="frame"><div class="eyebrow">03 · 输出</div><h2>设备材料候选清单 + 审图问题单</h2><p class="lead">每条结果都带原图证据框，点回去就能复核。</p>
+  <div class="frame"><div class="eyebrow">03 · 输出</div><h2>设备材料候选清单 + 审图问题单</h2><p class="lead">每条都能点回原图复核；本页文字标签由“本机识字”读出。</p>
     <div class="two-col"><div><div class="candidate-grid">
       <article class="candidate"><img src="__TRANSFORMER__" alt="变压器标签的真实证据框"><div class="card-text"><b>变压器</b><br><code>MLVR303-3A-TR17</code><br>3150 千伏安 · 第 17 页</div></article>
       <article class="candidate"><img src="__BREAKER__" alt="断路器标记的真实证据框"><div class="card-text"><b>断路器</b><br>导线上的“×”记号<br>旁有 KB2 标签 · 第 17 页</div></article>
       <article class="candidate"><img src="__GENERATOR__" alt="发电机图元的真实证据框"><div class="card-text"><b>发电机</b><br>环内含 1800 千瓦<br>第 22 页</div></article>
       <article class="candidate"><img src="__UPS__" alt="UPS 图元的真实证据框"><div class="card-text"><b>UPS（不间断电源）</b><br>600 千伏安图元<br>第 17 页</div></article>
-    </div><p class="note">这些是候选，不是已经签认的设备清单；点任一裁图可放大复核。</p></div>
-    <aside class="panel issue-panel"><h3>审图问题单</h3><div class="zero">目前没有已确认的问题</div><p>但有三项资料不足，需要补件：</p><ul><li>UPS 怎么分组、怎么编号</li><li>电子信息设备回路属于哪组</li><li>正常负荷和测试负荷怎么标识</li></ul><p class="note">资料不足就明说，不能猜“符合”或“不符合”。</p></aside></div>
+    </div><p class="note">候选，非签认清单；点图放大。</p></div>
+    <aside class="panel issue-panel"><h3>审图问题单</h3><div class="zero">目前没有已确认的问题</div><p>三项资料不足，需补件：</p><ul><li>UPS 怎么分组、怎么编号</li><li>电子信息设备回路属于哪组</li><li>正常负荷和测试负荷怎么标识</li></ul><p class="note">资料不足就明说，不能猜“符合”或“不符合”。</p></aside></div>
   </div>
 </section>
-<section class="slide" id="slide-4" data-title="技术路线" aria-label="第 4 屏：技术路线" tabindex="-1">
-  <div class="frame"><div class="eyebrow">04 · 技术路线</div><h2>机器找证据，规则做核对，人来做决定</h2><p class="lead">三条读图路同时看同一份图纸，结果再经过同一套检查。</p>
-    <div class="route"><div class="route-row"><div class="route-node green"><b>PDF 图纸</b><span>按页读入</span></div><span class="route-arrow">→</span><div class="route-lanes"><div class="route-node"><b>直接拆文件</b><span>取现成的字和线</span></div><div class="route-node"><b>本机识字</b><span>把图当照片读</span></div><div class="route-node"><b>联网看图</b><span>请模型补候选</span></div></div><span class="route-arrow">→</span><div class="route-node"><b>认出文字和符号</b><span>留下原图位置</span></div><span class="route-arrow">→</span><div class="route-node"><b>规则检查</b><span>目录、边界、设备对账</span></div><span class="route-arrow">→</span><div class="route-node green"><b>人工确认</b><span>接受、修改、驳回、补件</span></div><span class="route-arrow">→</span><div class="route-node green"><b>清单与问题单</b><span>每条都能回查</span></div></div>
-    <div class="route-foot"><div class="point"><b>机器不直接下结论</b>它只负责找、整理和提示。</div><div class="point"><b>规则不靠模型猜</b>同一输入走同一套检查。</div><div class="point"><b>人不离开流程</b>最后由工程师确认。</div></div></div>
+<section class="slide" id="slide-4" data-title="三条读图路" aria-label="第 4 屏：三条读图路" tabindex="-1">
+  <div class="frame"><div class="eyebrow">04 · 三条读图路</div><h2>同一份图，三种看法</h2><p class="lead">上游先把文字、线条和位置拿出来，不直接给设备结论。</p>
+    <div class="route"><div class="route-row"><div class="route-node green"><b>PDF 图纸</b><span>同一页</span></div><span class="route-arrow">→</span><div class="route-lanes"><div class="route-node"><b>直接拆文件</b><span>取现成的字和线</span></div><div class="route-node"><b>本机识字</b><span>把页面当照片读</span></div><div class="route-node"><b>联网看图</b><span>请外部模型补候选</span></div></div><span class="route-arrow">→</span><div class="route-node green"><b>文字、线条、位置</b><span>留给下一步核对</span></div></div>
+    <div class="route-foot"><div class="point"><b>不是三种设备结论</b>它们只是三种读图方式。</div><div class="point"><b>联网看图这次未参与</b>到目前也没有贡献过一条有效条目。</div></div></div>
   </div>
 </section>
 <section class="slide" id="slide-5" data-title="为什么三路并行" aria-label="第 5 屏：为什么三路并行" tabindex="-1">
@@ -212,21 +230,39 @@ def build():
     <div class="failures"><div class="figure"><img class="image" src="__FAILURES__" alt="直接拆文件乱码、本机识字切小块后读对、联网模型编造项目名的真实对照"></div><div class="conclusion"><b>没有一条单独可靠。</b>所以三路并行找候选，再用固定规则和人工确认把住最后两关。</div></div>
   </div>
 </section>
-<section class="slide" id="slide-6" data-title="现在到哪一步" aria-label="第 6 屏：现在到哪一步" tabindex="-1">
-  <div class="frame"><div class="eyebrow">06 · 当前结果</div><h2>换设备、换页型，都能整理出候选</h2><p class="lead">变压器、发电机、断路器、UPS 都有真实图元和原图位置。</p>
-    <div class="showcase">
-      <article class="candidate"><img src="__TRANSFORMER_GLYPH__" alt="变压器图元"><div class="card-text"><b>变压器</b><br>两个圆相切，再看相邻标签</div></article>
-      <article class="candidate"><img src="__GENERATOR__" alt="发电机图元"><div class="card-text"><b>发电机</b><br>大环套小环，再看相似图形</div></article>
-      <article class="candidate"><img src="__BREAKER__" alt="断路器图元"><div class="card-text"><b>断路器</b><br>“×”形状，再看相邻标签</div></article>
-      <article class="candidate"><img src="__UPS__" alt="UPS 图元"><div class="card-text"><b>UPS</b><br>外框和内部图形，再看相似图形</div></article>
-    </div>
-    <div class="two-col equal" style="height:auto;margin-top:12px"><table class="count-table"><thead><tr><th>候选类型</th><th>数量</th></tr></thead><tbody><tr><td>变压器</td><td>82</td></tr><tr><td>发电机</td><td>86</td></tr><tr><td>断路器</td><td>860</td></tr><tr><td>UPS</td><td>440</td></tr><tr class="total"><td>合计</td><td>1468</td></tr></tbody></table><div class="conclusion warning" style="margin-top:0"><b>都是候选，等人工确认。</b><br>1468 是图元条数，不是设备台数，也不是已经验收的成果。</div></div>
+<section class="slide" id="slide-6" data-title="认出符号" aria-label="第 6 屏：认出符号" tabindex="-1">
+  <div class="frame"><div class="eyebrow">06 · 认出符号</div><h2>形状 + 模板，两种方法在同一处互证</h2><p class="lead">这是“直接拆文件”之后的下一步，不是另外两条读图路。</p>
+    <div class="two-col equal"><div class="panel"><h3>① 看形状特征</h3><img class="image" style="height:245px" src="__TRANSFORMER_GLYPH__" alt="变压器的圆对形状"><p>程序找外框、圆、环、“×”等图形特征，先找到可能的图元。</p></div><div class="panel"><h3>② 拿标准小图找相似</h3><img class="image" style="height:245px" src="__UPS__" alt="用作相似比对的真实图元"><p>本地程序做模板匹配，在同一位置找相似图形，印证第一种方法。</p></div></div>
+    <div class="conclusion"><b>断路器例外：</b>“×”太小，不做模板；改用“本机识字”读旁边的编号来印证。</div>
   </div>
 </section>
-<section class="slide" id="slide-7" data-title="下一步" aria-label="第 7 屏：下一步" tabindex="-1">
-  <div class="frame"><div class="eyebrow">07 · 下一步</div><h2>先把候选做扎实，再决定走到哪里</h2><p class="lead">每一步都要有人负责，不把实验室结果直接当成项目结论。</p>
-    <div class="next-wrap"><article class="next-card"><span class="num">1</span><h3>继续验证</h3><p>换更多设备、更多页型，检查文字、符号和证据位置是否都能回查。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">2</span><h3>两位工程师独立验收</h3><p>各自看图、各自给答案，再处理分歧；不拿机器答案替代两位工程师自己的判断。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">3</span><h3>真实项目由负责人决定</h3><p>什么时候进入真实项目、数据怎么保护、系统怎么部署，都另作决定。</p></article></div>
-    <div class="conclusion footer-note"><b>今天的结论：</b>已经能把图纸变成带证据的候选；离正式审图签字，还差人工验收和项目授权。</div>
+<section class="slide" id="slide-7" data-title="模板从哪来" aria-label="第 7 屏：模板从哪来" tabindex="-1">
+  <div class="frame"><div class="eyebrow">07 · 模板从哪来</div><h2>模板不是学出来的，是人挑的标准小图</h2><p class="lead">工程师从同一本图纸的练习页挑一个标准图元，切下来当样子。</p>
+    <div class="two-col"><div class="panel input-panel"><h3>同一样例，按 8 个缩放档去比对</h3><div class="figure"><img class="image" src="__TEMPLATE_SCALES__" alt="同一真实图元按八个缩放档排列"></div><div class="caption">本地程序在页面上找相似图形，不是训练了一个新模型。</div></div>
+    <div class="input-points"><div class="point"><b>样例来自人</b>先挑一个画得标准的图元。</div><div class="point"><b>大小多试几档</b>同一张小图按 8 种大小去找。</div><div class="point"><b>硬局限</b>换版式、换一卷、画法变了，就要重新挑样例。</div><div class="point warning"><b>所以只能当旁证</b>不能像规则一样到处套用。</div></div></div>
+  </div>
+</section>
+<section class="slide" id="slide-8" data-title="采信规则" aria-label="第 8 屏：采信规则" tabindex="-1">
+  <div class="frame"><div class="eyebrow">08 · 采信规则</div><h2>不投票、不选赢家</h2><p class="lead">程序先做硬校验，最后由工程师在四道门上拍板。</p>
+    <div class="next-wrap"><article class="next-card"><span class="num">1</span><h3>位置无效</h3><p>直接降级，不能当成有效证据。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">2</span><h3>同处互证</h3><p>两种方法在同一处都命中才成为候选；只有一种命中，留在底层。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">3</span><h3>结果矛盾</h3><p>不同来源的结果对不上时不裁决，原样记成疑点。</p></article></div>
+    <div class="next" style="grid-template-columns:1fr;margin-top:14px"><article class="next-card" style="min-height:0"><span class="num">4</span><h3>四道人工门</h3><p>工程师选择接受、修改、驳回或要求补件；每一步都留下记录，机器不能自行放行。</p></article></div>
+  </div>
+</section>
+<section class="slide" id="slide-9" data-title="当前结果" aria-label="第 9 屏：当前结果" tabindex="-1">
+  <div class="frame"><div class="eyebrow">09 · 当前结果</div><h2>1468 个图元候选，来源都写清楚</h2><p class="lead">都有真实位置，不是设备台数。</p>
+    <div class="showcase">
+      <article class="candidate"><img src="__TRANSFORMER_GLYPH__" alt="变压器图元"><div class="card-text"><b>变压器</b><br>圆对 + 相邻标签</div></article>
+      <article class="candidate"><img src="__GENERATOR__" alt="发电机图元"><div class="card-text"><b>发电机</b><br>环套环 + 相似图形</div></article>
+      <article class="candidate"><img src="__BREAKER__" alt="断路器图元"><div class="card-text"><b>断路器</b><br>“×” + 相邻编号</div></article>
+      <article class="candidate"><img src="__UPS__" alt="UPS 图元"><div class="card-text"><b>UPS</b><br>外框 + 相似图形</div></article>
+    </div>
+    <div class="two-col equal" style="height:auto;margin-top:10px"><table class="count-table"><thead><tr><th>候选类型</th><th>数量</th></tr></thead><tbody><tr><td>变压器</td><td>82</td></tr><tr><td>发电机</td><td>86</td></tr><tr><td>断路器</td><td>860</td></tr><tr><td>UPS</td><td>440</td></tr><tr class="total"><td>合计</td><td>1468</td></tr></tbody></table><div><p class="note"><b>来源：</b>直接拆文件找矢量形状，本地模板印证；断路器由本机识字读旁编号印证。联网看图未参与，也没有有效条目。</p><p class="note"><b>前提：</b>这套是矢量 PDF（字和线是数据），所以拆文件能当主力；扫描件要另行验证。</p><div class="conclusion warning"><b>都是候选，等人工确认。</b></div></div></div>
+  </div>
+</section>
+<section class="slide" id="slide-10" data-title="下一步" aria-label="第 10 屏：下一步" tabindex="-1">
+  <div class="frame"><div class="eyebrow">10 · 下一步</div><h2>先把候选做扎实，再比较哪条路更准</h2><p class="lead">每一步都要有人负责，不把实验室结果直接当成项目结论。</p>
+    <div class="next-wrap"><article class="next-card"><span class="num">1</span><h3>继续验证</h3><p>换更多设备、更多页型，检查文字、符号和证据位置是否都能回查。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">2</span><h3>两位工程师独立验收</h3><p>各自看图、各自给答案，再处理分歧；不拿机器答案替代判断。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">3</span><h3>真实项目由负责人决定</h3><p>什么时候进入真实项目、数据怎么保护、系统怎么部署，都另作决定。</p></article></div>
+    <div class="conclusion footer-note"><b>没有独立真值，就没有路线排名。</b>等两位工程师各自的标准答案做出来，才能比较哪条读图路更准。</div>
   </div>
 </section>
 </main>
@@ -236,6 +272,7 @@ def build():
   const slides = [...document.querySelectorAll('.slide')];
   const dots = document.querySelector('.dots');
   const counter = document.getElementById('current');
+  document.getElementById('total').textContent = slides.length;
   const modeButton = document.getElementById('mode');
   let index = 0;
   let slideMode = true;
@@ -323,14 +360,19 @@ def build():
         "slide-1": "封面：让图纸上的每个结果，都能点回原图",
         "slide-2": "输入：程序拿到的，就是一份 PDF 图纸",
         "slide-3": "输出：设备材料候选清单 + 审图问题单",
-        "slide-4": "技术路线：机器找证据，规则做核对，人来做决定",
+        "slide-4": "三条读图路：同一份图，三种看法",
         "slide-5": "为什么三路并行：三条路都会翻车",
-        "slide-6": "现在到哪一步：换设备、换页型",
-        "slide-7": "下一步：验证、独立验收、负责人决策",
+        "slide-6": "认出符号：形状 + 模板在同一处互证",
+        "slide-7": "模板从哪来：人挑标准小图，8 档缩放",
+        "slide-8": "采信规则：不投票、不选赢家",
+        "slide-9": "当前结果：1468 个图元候选及来源前提",
+        "slide-10": "下一步：先验证，再比较哪条路更准",
     }
     report = {"html": str(OUTPUT), "html_bytes": OUTPUT.stat().st_size, "slides": []}
     for key, title in titles.items():
         visible = re.sub(r"\s+", "", "".join(parser.texts.get(key, [])))
+        if len(visible) > 250:
+            raise RuntimeError(f"{key} exceeds 250 visible characters: {len(visible)}")
         report["slides"].append({"id": key, "title": title, "characters_no_whitespace": len(visible)})
     if report["html_bytes"] > MAX_BYTES:
         raise RuntimeError(f"HTML too large: {report['html_bytes']}")
