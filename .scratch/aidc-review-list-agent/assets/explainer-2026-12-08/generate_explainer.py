@@ -1913,7 +1913,7 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
   <div class="section-head"><span class="section-no">05</span><div><h2>泛化进展：换设备、换页型、换版式</h2><p class="bridge">一个例子走通后，自然要追问：换设备、换页型、换版式还行不行？这正是泛化验证要回答的。</p></div></div>
   __SHOWCASE_LEAD__
   <p>12-08 的进展主要是符号与页型：16 个开发页跑通三路分账观察到工作台；__SHOWCASE_TOTAL__ 张真实裁图把 UPS 图元、页 19、长线、材料文字和未命名簇摆到同一处。</p>
-  <p>设备命名不能抢跑：变压器沿用 4 个已读对标签候选；其他 <span class="term">复合图元簇</span>仍是“按外框尺寸与内部闭合图形数分组的一堆形状”。</p>
+  <p>变压器既有 round 8 的 4 个已读对标签候选，也有 12-08 的图元候选；发电机、断路器已有图元候选；仍未命名的只剩平面页的<span class="term">复合图元簇</span>，即按外框尺寸与内部闭合图形数分组的轮廓块。</p>
   <p>刚合入的 main 已加入变压器、发电机、断路器命名路线；__NAMED_BATCH_NOTE__</p>
   <div class="table-wrap"><table><thead><tr><th>命名对象</th><th>第一路：矢量形状</th><th>第二路：旁证</th><th>当前展示状态</th></tr></thead><tbody>
     <tr><td>变压器</td><td>上下相切的两个圆，上圆内有三角。</td><td>同版式渲染模板。</td><td>__NAMED_RESULT_STATUS__</td></tr>
@@ -1975,7 +1975,7 @@ transformer, MLVR303-3A-TR17, ['3150kVA'], 1, 台, pending</pre>
 </main>
 <footer class="footer">
   <h2>口径与数据来源</h2>
-  <p>本页描述 2026-12-08 的公开图纸技术原型。所有数量均来自仓库文档或 <code>.runs/review-2026-12-07/</code> 的本机输出；第 5 节未收到的数据均明确标为待填。图中绿／蓝／红框分别用于有效候选证据、字段／容量或区域、错误／无效提示，图注逐一说明。</p>
+  <p>本页描述 2026-12-08 的公开图纸技术原型。所有数量均来自仓库文档或 <code>.runs/review-2026-12-07/</code> 的本机输出；第 5 节全部为已收到的真实结果。图中绿／蓝／红框分别用于有效候选证据、字段／容量或区域、错误／无效提示，图注逐一说明。</p>
   <details class="sources" open><summary>主要文档、代码与运行文件</summary><ul>
     <li>术语与边界：<code>GLOSSARY.md</code>；<code>.scratch/aidc-review-list-agent/spec.md</code>；<code>map.md</code>；<code>commander-decisions.md</code>（决定 1–7）；<code>docs/adr/0001-symbol-candidates-never-become-devices-without-humans.md</code>。</li>
     <li>现状与路线：<code>assets/prototype-status-2026-12-07.md</code>（含 12-08 补充）；<code>practice-route-comparison-2026-12-07.md</code>；<code>symbol-route-2026-12-08.md</code>；<code>relations-observations-2026-12-08.md</code>；<code>named-glyphs-2026-12-08.md</code>；<code>issues/11-symbol-route-consolidation.md</code>、<code>issues/12-name-equipment-glyphs.md</code>（决定 7，已收口）与 <code>HANDOFF.md</code> 2.2。</li>
