@@ -432,11 +432,16 @@ def render_template_candidates(page: pymupdf.Page, kind: str, template: np.ndarr
     return non_max_suppression(candidates)
 
 
-def region_pixels(page: pymupdf.Page, pixmap: pymupdf.Pixmap, mode: str) -> tuple[tuple[int, int, int, int], dict]:
+def displayed_size_px(page: pymupdf.Page, dpi: int) -> tuple[int, int]:
+    """Rendered size of the displayed page without rendering it."""
+    return (int(round(page.rect.width * dpi / 72.0)), int(round(page.rect.height * dpi / 72.0)))
+
+
+def region_pixels(page: pymupdf.Page, size: tuple[int, int], mode: str) -> tuple[tuple[int, int, int, int], dict]:
     if mode == "detail":
-        return crop_box_from_relative(pixmap.width, pixmap.height), {"mode": mode, "relative": DETAIL_RELATIVE_FULL}
+        return crop_box_from_relative(size[0], size[1]), {"mode": mode, "relative": DETAIL_RELATIVE_FULL}
     if mode == "full":
-        return (0, 0, pixmap.width, pixmap.height), {"mode": mode}
+        return (0, 0, size[0], size[1]), {"mode": mode}
     if mode == "auto":
         location = locate_equipment_region(page)
         return pdf_rect_to_pixel_box(page, location["box"], SYMBOL_DPI), {"mode": mode, **location}
@@ -491,10 +496,7 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
         raise ValueError(f"symbol experiment only accepts development pages, got {unknown}")
     mode = args.region
     kinds = list(args.specs) if args.specs else [spec.name for spec in NAMED_GLYPHS]
-    engine = None
-    if "breaker" in kinds or "transformer" in kinds:
-        from rapidocr_onnxruntime import RapidOCR
-        engine = RapidOCR()
+    engine = None  # the OCR models are loaded lazily: dense plan pages have no group boxes and never need them
     with pymupdf.open(source) as document:
         templates = load_templates(document, kinds, output)
         pages = {}
@@ -504,8 +506,7 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
             glyphs = composite_glyphs(page, drawings)
             clusters = cluster_glyphs(glyphs)
             groups = group_boxes_from_glyphs(glyphs)
-            pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
-            region_px, region_info = region_pixels(page, pixmap, mode)
+            region_px, region_info = region_pixels(page, displayed_size_px(page, SYMBOL_DPI), mode)
             specs = {}
             r1 = {}
             for spec in NAMED_GLYPHS:
@@ -513,7 +514,11 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
                     continue
                 found = glyph_candidates(page, spec, drawings, groups)
                 if spec.name in ("breaker", "transformer") and groups:
-                    attach_adjacent_labels(found, group_ocr_items(page, engine, groups, output / "label-ocr"))
+                    if engine is None:
+                        from rapidocr_onnxruntime import RapidOCR
+                        engine = RapidOCR()
+                    ocr_items = group_ocr_items(page, engine, groups, output / "label-ocr")
+                    attach_adjacent_labels(found, ocr_items)
                 r1[spec.name] = [_spec_candidate(page, item) for item in found]
             del drawings  # the raw vector list is the largest object on dense plan pages; free it before rendering
             for spec in NAMED_GLYPHS:
@@ -647,12 +652,11 @@ def run_auto_symbol_page(args: argparse.Namespace) -> dict:
         template = cv2.imread(str(template_path))
         glyphs = composite_glyphs(page)
         vector_all = [glyph_candidate(page, glyph) for glyph in match_spec(glyphs, UPS_GLYPH)]
-        pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
-        pixel_box, location = region_pixels(page, pixmap, "auto")
+        pixel_box, location = region_pixels(page, displayed_size_px(page, SYMBOL_DPI), "auto")
         vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), pixel_box)]
         render = render_ups_candidates(page, template, SYMBOL_DPI, pixel_box)
-        image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-        image.crop(pixel_box).save(output / "auto-region.png")
+        pixmap = page.get_pixmap(dpi=SYMBOL_DPI, clip=pymupdf.Rect(pixel_box[0] * 72.0 / SYMBOL_DPI, pixel_box[1] * 72.0 / SYMBOL_DPI, pixel_box[2] * 72.0 / SYMBOL_DPI, pixel_box[3] * 72.0 / SYMBOL_DPI), alpha=False)
+        pixmap.save(output / "auto-region.png")
         write_json(output / "auto-region-result.json", {"page": number, "location": {**location, "pixel_box": pixel_box}, "composite_glyph_count": len(glyphs), "clusters": cluster_glyphs(glyphs), "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
         result = {"location": {**location, "pixel_box": pixel_box}, "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render)}
         if args.fallback:
