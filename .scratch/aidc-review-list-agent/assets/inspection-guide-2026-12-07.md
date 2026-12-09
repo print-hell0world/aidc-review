@@ -139,14 +139,20 @@ uv run python -m aidc_review serve \
 | `symbols-auto-page/round-2/` | 页 19 按页定位设备区 | `auto-region-result.json`：right_two_thirds，R1／R2 均为 40 |
 | `relations/round-1/` | 5–10、12–15 的长线／原生材料文字／OCR 材料文字 | 每页 `device_candidates_created=0`；页面图在 `pages/` |
 | `runs/development-symbols/round-1/` | 开发页 16 页的三路运行（GLM `blocked`） | `route-status-*.json`、`result.json` |
-| `runs/development-symbols/round-1-symbols/` | 整合后：440 个 UPS 图元实体、440 条 `pending` 候选、22179 条关系观察 | `result.json`、`exports/equipment-items.csv`、`gates.json`（全部 pending） |
-| `showcase/` | 12 张带框裁图＋`showcase.json`＋`result.json`＋三路数量表 | 给讲解 HTML 用；裁图是候选展示，不是核对 |
+| `runs/development-symbols/round-1-symbols/` | 票 11 整合后：440 个 UPS 图元实体、440 条 `pending` 候选、22179 条关系观察 | `result.json`、`exports/equipment-items.csv`、`gates.json`（全部 pending） |
+| `symbols/round-3-full/` | 票 12：17–22 四类图元（`candidates` 按 ups／transformer／generator／breaker 分；`group_boxes` 为变压器—UPS 组框；`label-ocr/` 为组框 360dpi 裁图） | `pNNN-symbols.json` 的 `specs` |
+| `symbols/plan-round-2/` | 票 12：平面页四类图元（三类均为 0，× 记号留观察层） | `specs` |
+| `relations/round-2/` | 票 12：原生材料文字按行合并、带可读前缀 | `relation-results.json` |
+| `runs/development-symbols/round-1-named-glyphs/` | 票 12 整合后：1468 个实体、1468 条 `pending` 候选、32526 条观察 | `result.json`、`gates.json`（全部 pending） |
+| `showcase/` | 17 张带框裁图＋`showcase.json`（新增变压器、断路器、发电机条目） | 给讲解 HTML 用；裁图是候选展示，不是核对 |
 
-启动整合后的工作台：
+启动票 12 整合后的工作台：
 
 ```bash
 cd /home/user/project/explore/3D
-uv run python -m aidc_review serve   --run-dir /home/user/project/explore/3D/.runs/review-2026-12-07/runs/development-symbols/round-1-symbols   --host 127.0.0.1 --port 8765
+uv run python -m aidc_review serve \
+  --run-dir /home/user/project/explore/3D/.runs/review-2026-12-07/runs/development-symbols/round-1-named-glyphs \
+  --host 127.0.0.1 --port 8765
 ```
 
 按决定 6（泛化优先、验证后置），本次没有做逐框目视核对；12-07 的 40 框抽查结论保留在 `symbol-spot-check-summary-2026-12-07.md`。

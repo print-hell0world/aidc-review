@@ -45,7 +45,7 @@ class ShowcaseTests(unittest.TestCase):
                 self.assertEqual(full_box, (0, 0, 400, 600))
                 out = Path(tmp) / "showcase"
                 items = [{"id": "glyph-1", "page": 1, "label": "UPS 图元候选", "route": "native", "text": "", "bbox_pdf_pt_bl": bbox_bl, "note": "test"}]
-                summary = build_showcase(str(path), items, out, extras={"result.json": json.dumps({"ok": True})})
+                summary = build_showcase(str(path), items, out, extras={"result.json": json.dumps({"ok": True})}, max_width=400)
                 self.assertEqual(summary["item_count"], 1)
                 with Image.open(out / "glyph-1.jpg") as saved:
                     self.assertEqual(saved.format, "JPEG")

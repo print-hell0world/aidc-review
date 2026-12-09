@@ -263,9 +263,9 @@ def ring_glyphs(drawings: list[dict], spec: RingSpec) -> list[dict]:
 
 def glyph_candidates(page: pymupdf.Page, spec, drawings: list[dict] | None = None, group_boxes: list[tuple[float, float, float, float]] | None = None) -> list[dict]:
     """R1 for a named glyph spec: vector shape features only, no text, no rendering."""
-    if isinstance(spec, GlyphSpec):
-        return match_spec(composite_glyphs(page), spec)
     drawings = page.get_cdrawings() if drawings is None else drawings
+    if isinstance(spec, GlyphSpec):
+        return match_spec(composite_glyphs(page, drawings), spec)
     if isinstance(spec, CirclePairSpec):
         return circle_pair_glyphs(drawings, spec)
     if isinstance(spec, CrossMarkSpec):
@@ -399,32 +399,49 @@ def render_ups_candidates(page: pymupdf.Page, template: np.ndarray, dpi: int, de
     return render_template_candidates(page, "ups", template, dpi, detail_box)
 
 
+BAND_PX = 2500  # template matching renders the region in horizontal bands so big plan pages never hold a full-page float map
+
+
 def render_template_candidates(page: pymupdf.Page, kind: str, template: np.ndarray, dpi: int, detail_box: tuple[int, int, int, int], scales: tuple[float, ...] = TEMPLATE_SCALES) -> list[dict]:
-    pixmap = page.get_pixmap(dpi=dpi, alpha=False)
-    full = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
-    region = full[detail_box[1]:detail_box[3], detail_box[0]:detail_box[2]]
-    gray = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
+    """R2: rendered template matching over a displayed-pixel region; bands overlap by the largest template height and IoU-NMS removes duplicates."""
+    x0, y0, x1, y1 = detail_box
     template_gray = cv2.cvtColor(template, cv2.COLOR_RGB2GRAY)
+    overlap = int(template.shape[0] * max(scales)) + 2
+    scale_pt = 72.0 / dpi
     candidates = []
-    for scale in scales:
-        scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        h, w = scaled.shape[:2]
-        if h >= gray.shape[0] or w >= gray.shape[1]:
-            continue
-        matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
-        radius = max(1, min(h, w) // 4)
-        for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
-            x, y = peak["x"], peak["y"]
-            bbox = [detail_box[0] + x, detail_box[1] + y, detail_box[0] + x + w, detail_box[1] + y + h]
-            candidates.append({"kind": kind, "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+    band_top = y0
+    while band_top < y1:
+        band_bottom = min(y1, band_top + BAND_PX + overlap)
+        clip = pymupdf.Rect(x0 * scale_pt, band_top * scale_pt, x1 * scale_pt, band_bottom * scale_pt)
+        pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+        gray = cv2.cvtColor(np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3), cv2.COLOR_RGB2GRAY)
+        for scale in scales:
+            scaled = cv2.resize(template_gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            h, w = scaled.shape[:2]
+            if h >= gray.shape[0] or w >= gray.shape[1]:
+                continue
+            matched = cv2.matchTemplate(gray, scaled, cv2.TM_CCOEFF_NORMED)
+            radius = max(1, min(h, w) // 4)
+            for peak in template_peaks(matched, TEMPLATE_THRESHOLD, TEMPLATE_PEAK_CAP, radius):
+                x, y = peak["x"], peak["y"]
+                bbox = [x0 + x, band_top + y, x0 + x + w, band_top + y + h]
+                candidates.append({"kind": kind, "bbox": bbox, "score": peak["score"], "scale": scale, "evidence": image_evidence(page, bbox, dpi)})
+        band_top += BAND_PX
+        if band_bottom >= y1:
+            break
     return non_max_suppression(candidates)
 
 
-def region_pixels(page: pymupdf.Page, pixmap: pymupdf.Pixmap, mode: str) -> tuple[tuple[int, int, int, int], dict]:
+def displayed_size_px(page: pymupdf.Page, dpi: int) -> tuple[int, int]:
+    """Rendered size of the displayed page without rendering it."""
+    return (int(round(page.rect.width * dpi / 72.0)), int(round(page.rect.height * dpi / 72.0)))
+
+
+def region_pixels(page: pymupdf.Page, size: tuple[int, int], mode: str) -> tuple[tuple[int, int, int, int], dict]:
     if mode == "detail":
-        return crop_box_from_relative(pixmap.width, pixmap.height), {"mode": mode, "relative": DETAIL_RELATIVE_FULL}
+        return crop_box_from_relative(size[0], size[1]), {"mode": mode, "relative": DETAIL_RELATIVE_FULL}
     if mode == "full":
-        return (0, 0, pixmap.width, pixmap.height), {"mode": mode}
+        return (0, 0, size[0], size[1]), {"mode": mode}
     if mode == "auto":
         location = locate_equipment_region(page)
         return pdf_rect_to_pixel_box(page, location["box"], SYMBOL_DPI), {"mode": mode, **location}
@@ -444,25 +461,28 @@ def bbox_iou(a: list[float], b: list[float]) -> float:
     return inter / (area(a) + area(b) - inter)
 
 
-def group_ocr_items(page: pymupdf.Page, engine, group_boxes: list[tuple[float, float, float, float]], scratch: Path) -> list[dict]:
-    """OCR each group box once (unrotated pt clips) and return text items in unrotated top-left pt; corroboration only."""
+def group_ocr_items(page: pymupdf.Page, engine, group_boxes: list[tuple[float, float, float, float]], scratch: Path, dpi: int = LABEL_OCR_DPI) -> list[dict]:
+    """OCR each group box once and return text items in unrotated top-left pt; corroboration only. Clips are given in displayed coordinates."""
     items = []
     crop = page.cropbox
     scratch.mkdir(parents=True, exist_ok=True)
     for box in group_boxes:
-        clip = pymupdf.Rect(box)
-        pixmap = page.get_pixmap(dpi=LABEL_OCR_DPI, clip=clip, alpha=False)
+        box_bl = [box[0] - crop.x0, crop.height - (box[3] - crop.y0), box[2] - crop.x0, crop.height - (box[1] - crop.y0)]
+        clip_disp = displayed_box(page, box_bl, 72)
+        clip = pymupdf.Rect(clip_disp)
+        pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+        if pixmap.width < 1 or pixmap.height < 1:
+            continue
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         image_path = scratch / f"p{page.number + 1:03d}-group-{int(box[0])}-{int(box[1])}.png"
         image.save(image_path)
         raw, _ = engine(str(image_path))
-        box_bl = [clip.x0 - crop.x0, crop.height - (clip.y1 - crop.y0), clip.x1 - crop.x0, crop.height - (clip.y0 - crop.y0)]
-        origin = displayed_box(page, box_bl, LABEL_OCR_DPI)
+        origin = (clip_disp[0] * dpi / 72.0, clip_disp[1] * dpi / 72.0)
         for detections in raw or []:
             points, text, score = detections[0], detections[1], detections[2]
             xs = [float(point[0]) + origin[0] for point in points]
             ys = [float(point[1]) + origin[1] for point in points]
-            evidence = image_evidence(page, [min(xs), min(ys), max(xs), max(ys)], LABEL_OCR_DPI)
+            evidence = image_evidence(page, [min(xs), min(ys), max(xs), max(ys)], dpi)
             bb = evidence["bbox"]
             rect = pymupdf.Rect(bb[0] + crop.x0, crop.y0 + crop.height - bb[3], bb[2] + crop.x0, crop.y0 + crop.height - bb[1])
             items.append({"text": str(text), "score": float(score), "rect": rect, "evidence": evidence})
@@ -479,10 +499,7 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
         raise ValueError(f"symbol experiment only accepts development pages, got {unknown}")
     mode = args.region
     kinds = list(args.specs) if args.specs else [spec.name for spec in NAMED_GLYPHS]
-    engine = None
-    if "breaker" in kinds or "transformer" in kinds:
-        from rapidocr_onnxruntime import RapidOCR
-        engine = RapidOCR()
+    engine = None  # the OCR models are loaded lazily: dense plan pages have no group boxes and never need them
     with pymupdf.open(source) as document:
         templates = load_templates(document, kinds, output)
         pages = {}
@@ -492,16 +509,25 @@ def run_symbol_experiment(args: argparse.Namespace) -> dict:
             glyphs = composite_glyphs(page, drawings)
             clusters = cluster_glyphs(glyphs)
             groups = group_boxes_from_glyphs(glyphs)
-            pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
-            region_px, region_info = region_pixels(page, pixmap, mode)
+            region_px, region_info = region_pixels(page, displayed_size_px(page, SYMBOL_DPI), mode)
             specs = {}
+            r1 = {}
             for spec in NAMED_GLYPHS:
                 if spec.name not in kinds:
                     continue
                 found = glyph_candidates(page, spec, drawings, groups)
                 if spec.name in ("breaker", "transformer") and groups:
-                    attach_adjacent_labels(found, group_ocr_items(page, engine, groups, output / "label-ocr"))
-                vector_all = [_spec_candidate(page, item) for item in found]
+                    if engine is None:
+                        from rapidocr_onnxruntime import RapidOCR
+                        engine = RapidOCR()
+                    ocr_items = group_ocr_items(page, engine, groups, output / "label-ocr")
+                    attach_adjacent_labels(found, ocr_items)
+                r1[spec.name] = [_spec_candidate(page, item) for item in found]
+            del drawings  # the raw vector list is the largest object on dense plan pages; free it before rendering
+            for spec in NAMED_GLYPHS:
+                if spec.name not in kinds:
+                    continue
+                vector_all = r1[spec.name]
                 vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), region_px)]
                 render = render_template_candidates(page, spec.name, templates[spec.name], SYMBOL_DPI, region_px) if spec.name in templates else []
                 for item in vector:
@@ -629,12 +655,11 @@ def run_auto_symbol_page(args: argparse.Namespace) -> dict:
         template = cv2.imread(str(template_path))
         glyphs = composite_glyphs(page)
         vector_all = [glyph_candidate(page, glyph) for glyph in match_spec(glyphs, UPS_GLYPH)]
-        pixmap = page.get_pixmap(dpi=SYMBOL_DPI, alpha=False)
-        pixel_box, location = region_pixels(page, pixmap, "auto")
+        pixel_box, location = region_pixels(page, displayed_size_px(page, SYMBOL_DPI), "auto")
         vector = [item for item in vector_all if _inside_region(_center_px(page, item["evidence"]["bbox"], SYMBOL_DPI), pixel_box)]
         render = render_ups_candidates(page, template, SYMBOL_DPI, pixel_box)
-        image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-        image.crop(pixel_box).save(output / "auto-region.png")
+        pixmap = page.get_pixmap(dpi=SYMBOL_DPI, clip=pymupdf.Rect(pixel_box[0] * 72.0 / SYMBOL_DPI, pixel_box[1] * 72.0 / SYMBOL_DPI, pixel_box[2] * 72.0 / SYMBOL_DPI, pixel_box[3] * 72.0 / SYMBOL_DPI), alpha=False)
+        pixmap.save(output / "auto-region.png")
         write_json(output / "auto-region-result.json", {"page": number, "location": {**location, "pixel_box": pixel_box}, "composite_glyph_count": len(glyphs), "clusters": cluster_glyphs(glyphs), "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render), "vector": vector, "render": render})
         result = {"location": {**location, "pixel_box": pixel_box}, "vector_count_page": len(vector_all), "vector_count": len(vector), "render_count": len(render)}
         if args.fallback:

@@ -173,3 +173,55 @@ class AdjacentLabelTests(unittest.TestCase):
         self.assertEqual(breaker["adjacent_texts"], [])
         attach_adjacent_labels([breaker], [{"text": "*KB1", "score": 0.9, "rect": pymupdf.Rect(103, 99, 110, 102)}, {"text": "F9F8F6F5F3", "score": 0.7, "rect": pymupdf.Rect(104, 98, 130, 102)}])
         self.assertEqual(breaker["adjacent_texts"], ["*KB1", "F9F8F6F5F3"])
+
+
+class BandedTemplateTests(unittest.TestCase):
+    def test_small_bands_still_find_the_glyph_once(self):
+        from unittest.mock import patch
+        import cv2
+        from pathlib import Path
+        import tempfile
+        from aidc_review import symbols as module
+        doc = pymupdf.open()
+        page = doc.new_page(width=300, height=300)
+        page.draw_rect(pymupdf.Rect(100, 100, 118.6, 142.4), width=1)
+        page.draw_rect(pymupdf.Rect(104, 104, 114.6, 118), width=1)
+        page.draw_rect(pymupdf.Rect(200, 220, 218.6, 262.4), width=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            template = cv2.imread(str(module._save_template(page, pymupdf.Rect(99, 99, 119.6, 143.4), Path(tmp) / "t.png")))
+            whole = module.render_template_candidates(page, "ups", template, 150, (0, 0, 625, 625), scales=(1.0,))
+            with patch.object(module, "BAND_PX", 60):
+                banded = module.render_template_candidates(page, "ups", template, 150, (0, 0, 625, 625), scales=(1.0,))
+        self.assertEqual(len(whole), 2)
+        self.assertEqual(len(banded), 2)
+        for a, b in zip(sorted(whole, key=lambda c: c["bbox"][0]), sorted(banded, key=lambda c: c["bbox"][0])):
+            self.assertTrue(module.bbox_iou(a["evidence"]["bbox"], b["evidence"]["bbox"]) > 0.9, (a["bbox"], b["bbox"]))
+
+
+class GroupOcrTests(unittest.TestCase):
+    def test_group_crop_follows_page_rotation_and_keeps_text_coordinates(self):
+        import tempfile
+        from pathlib import Path
+        from aidc_review.symbols import group_ocr_items
+        doc = pymupdf.open()
+        page = doc.new_page(width=600, height=400)
+        page.set_rotation(90)
+        seen = {}
+
+        class _Engine:
+            def __call__(self, path):
+                from PIL import Image
+                with Image.open(path) as image:
+                    seen["size"] = image.size
+                # text box at crop pixels (20, 30)-(120, 50) at 72 dpi
+                return [[[[20, 30], [120, 30], [120, 50], [20, 50]], "KB1", 0.9]], 0.1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            items = group_ocr_items(page, _Engine(), [(100, 100, 360, 190)], Path(tmp), dpi=72)
+        self.assertEqual(seen["size"], (90, 260))  # displayed: the 260x90 unrotated box is 90 wide and 260 tall
+        # displayed (x', y') -> unrotated (y', 400 - x'); crop origin displayed (210, 100); text at crop px (20..120, 30..50)
+        rect = items[0]["rect"]
+        self.assertAlmostEqual(rect.x0, 130, delta=1.5)
+        self.assertAlmostEqual(rect.x1, 150, delta=1.5)
+        self.assertAlmostEqual(rect.y0, 70, delta=1.5)
+        self.assertAlmostEqual(rect.y1, 170, delta=1.5)

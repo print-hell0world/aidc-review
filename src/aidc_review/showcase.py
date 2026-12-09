@@ -17,7 +17,7 @@ def crop_with_box(page: pymupdf.Page, bbox_bl: list[float], pad_pt: float, max_w
     clip_bl = [clip_unrotated.x0 - page.cropbox.x0, page.cropbox.height - (clip_unrotated.y1 - page.cropbox.y0), clip_unrotated.x1 - page.cropbox.x0, page.cropbox.height - (clip_unrotated.y0 - page.cropbox.y0)]
     clip_box = displayed_box(page, clip_bl, 72)  # PyMuPDF clips are given in displayed (rotated) coordinates
     width_pt = max(1, clip_box[2] - clip_box[0])
-    dpi = max(24, min(150, int(72 * max_width / width_pt)))
+    dpi = max(24, min(600, int(72 * max_width / width_pt)))  # small glyphs get a legible crop; width never exceeds max_width
     pixmap = page.get_pixmap(dpi=dpi, clip=pymupdf.Rect(clip_box), alpha=False)
     image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     if image.width > max_width:
