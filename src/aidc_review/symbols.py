@@ -461,25 +461,28 @@ def bbox_iou(a: list[float], b: list[float]) -> float:
     return inter / (area(a) + area(b) - inter)
 
 
-def group_ocr_items(page: pymupdf.Page, engine, group_boxes: list[tuple[float, float, float, float]], scratch: Path) -> list[dict]:
-    """OCR each group box once (unrotated pt clips) and return text items in unrotated top-left pt; corroboration only."""
+def group_ocr_items(page: pymupdf.Page, engine, group_boxes: list[tuple[float, float, float, float]], scratch: Path, dpi: int = LABEL_OCR_DPI) -> list[dict]:
+    """OCR each group box once and return text items in unrotated top-left pt; corroboration only. Clips are given in displayed coordinates."""
     items = []
     crop = page.cropbox
     scratch.mkdir(parents=True, exist_ok=True)
     for box in group_boxes:
-        clip = pymupdf.Rect(box)
-        pixmap = page.get_pixmap(dpi=LABEL_OCR_DPI, clip=clip, alpha=False)
+        box_bl = [box[0] - crop.x0, crop.height - (box[3] - crop.y0), box[2] - crop.x0, crop.height - (box[1] - crop.y0)]
+        clip_disp = displayed_box(page, box_bl, 72)
+        clip = pymupdf.Rect(clip_disp)
+        pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+        if pixmap.width < 1 or pixmap.height < 1:
+            continue
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         image_path = scratch / f"p{page.number + 1:03d}-group-{int(box[0])}-{int(box[1])}.png"
         image.save(image_path)
         raw, _ = engine(str(image_path))
-        box_bl = [clip.x0 - crop.x0, crop.height - (clip.y1 - crop.y0), clip.x1 - crop.x0, crop.height - (clip.y0 - crop.y0)]
-        origin = displayed_box(page, box_bl, LABEL_OCR_DPI)
+        origin = (clip_disp[0] * dpi / 72.0, clip_disp[1] * dpi / 72.0)
         for detections in raw or []:
             points, text, score = detections[0], detections[1], detections[2]
             xs = [float(point[0]) + origin[0] for point in points]
             ys = [float(point[1]) + origin[1] for point in points]
-            evidence = image_evidence(page, [min(xs), min(ys), max(xs), max(ys)], LABEL_OCR_DPI)
+            evidence = image_evidence(page, [min(xs), min(ys), max(xs), max(ys)], dpi)
             bb = evidence["bbox"]
             rect = pymupdf.Rect(bb[0] + crop.x0, crop.y0 + crop.height - bb[3], bb[2] + crop.x0, crop.y0 + crop.height - bb[1])
             items.append({"text": str(text), "score": float(score), "rect": rect, "evidence": evidence})

@@ -196,3 +196,32 @@ class BandedTemplateTests(unittest.TestCase):
         self.assertEqual(len(banded), 2)
         for a, b in zip(sorted(whole, key=lambda c: c["bbox"][0]), sorted(banded, key=lambda c: c["bbox"][0])):
             self.assertTrue(module.bbox_iou(a["evidence"]["bbox"], b["evidence"]["bbox"]) > 0.9, (a["bbox"], b["bbox"]))
+
+
+class GroupOcrTests(unittest.TestCase):
+    def test_group_crop_follows_page_rotation_and_keeps_text_coordinates(self):
+        import tempfile
+        from pathlib import Path
+        from aidc_review.symbols import group_ocr_items
+        doc = pymupdf.open()
+        page = doc.new_page(width=600, height=400)
+        page.set_rotation(90)
+        seen = {}
+
+        class _Engine:
+            def __call__(self, path):
+                from PIL import Image
+                with Image.open(path) as image:
+                    seen["size"] = image.size
+                # text box at crop pixels (20, 30)-(120, 50) at 72 dpi
+                return [[[[20, 30], [120, 30], [120, 50], [20, 50]], "KB1", 0.9]], 0.1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            items = group_ocr_items(page, _Engine(), [(100, 100, 360, 190)], Path(tmp), dpi=72)
+        self.assertEqual(seen["size"], (90, 260))  # displayed: the 260x90 unrotated box is 90 wide and 260 tall
+        # displayed (x', y') -> unrotated (y', 400 - x'); crop origin displayed (210, 100); text at crop px (20..120, 30..50)
+        rect = items[0]["rect"]
+        self.assertAlmostEqual(rect.x0, 130, delta=1.5)
+        self.assertAlmostEqual(rect.x1, 150, delta=1.5)
+        self.assertAlmostEqual(rect.y0, 70, delta=1.5)
+        self.assertAlmostEqual(rect.y1, 170, delta=1.5)
