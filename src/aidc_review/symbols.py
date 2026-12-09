@@ -263,9 +263,9 @@ def ring_glyphs(drawings: list[dict], spec: RingSpec) -> list[dict]:
 
 def glyph_candidates(page: pymupdf.Page, spec, drawings: list[dict] | None = None, group_boxes: list[tuple[float, float, float, float]] | None = None) -> list[dict]:
     """R1 for a named glyph spec: vector shape features only, no text, no rendering."""
-    if isinstance(spec, GlyphSpec):
-        return match_spec(composite_glyphs(page), spec)
     drawings = page.get_cdrawings() if drawings is None else drawings
+    if isinstance(spec, GlyphSpec):
+        return match_spec(composite_glyphs(page, drawings), spec)
     if isinstance(spec, CirclePairSpec):
         return circle_pair_glyphs(drawings, spec)
     if isinstance(spec, CrossMarkSpec):
