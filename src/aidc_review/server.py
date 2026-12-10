@@ -4,11 +4,12 @@ import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.resources import files
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .artifacts import export_csv
 from .audit import append_audit
 from .io import read_json, write_json
+from .locate import LocateError, Locator
 
 GATES = [("G1", "图包与图号索引"), ("G2", "实体归并与数量口径"), ("G3", "规则卡及适用性"), ("G4", "最终清单与导出")]
 
@@ -29,6 +30,8 @@ def persist(run_dir: Path, result: dict) -> str:
 
 
 def handler_for(run_dir: Path):
+    locator = Locator(run_dir)
+
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status: int, body: bytes, content_type: str = "application/json; charset=utf-8", extra=None):
             self.send_response(status)
@@ -43,15 +46,21 @@ def handler_for(run_dir: Path):
             self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), extra=extra)
 
         def do_GET(self):
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             if path == "/":
                 body = files("aidc_review").joinpath("static/index.html").read_bytes()
                 self.reply(200, body, "text/html; charset=utf-8")
                 return
-            result = read_json(run_dir / "result.json")
+            if path == "/api/locate":
+                self.handle_locate(parse_qs(parsed.query))
+                return
+            if path.startswith("/api/pages/") and path.endswith(".png"):
+                self.handle_page_image(path[len("/api/pages/"):-len(".png")])
+                return
+            result = locator.result()
             if path == "/api/run":
-                result["human_gates"] = gates(run_dir)
-                self.json_reply(result)
+                self.json_reply({**result, "human_gates": gates(run_dir)})
                 return
             if path == "/api/export":
                 fingerprint = (run_dir / "result.sha256").read_text().split()[0]
@@ -61,6 +70,28 @@ def handler_for(run_dir: Path):
                 self.reply(200, (run_dir / "exports" / "equipment-items.csv").read_bytes(), "text/csv; charset=utf-8")
                 return
             self.json_reply({"error": "not found"}, 404)
+
+        def handle_locate(self, query: dict):
+            target_id = (query.get("target_id") or [None])[0]
+            page = (query.get("page") or [None])[0]
+            try:
+                self.json_reply(locator.locate(target_id, int(page) if page else None))
+            except LocateError as exc:
+                self.json_reply({"error": str(exc)}, exc.status)
+            except ValueError:
+                self.json_reply({"error": "page must be an integer"}, 400)
+
+        def handle_page_image(self, number_text: str):
+            try:
+                number = int(number_text)
+                png = locator.page_png(number)
+            except ValueError:
+                self.json_reply({"error": "page must be an integer"}, 400)
+                return
+            except LocateError as exc:
+                self.json_reply({"error": str(exc)}, exc.status)
+                return
+            self.reply(200, png.read_bytes(), "image/png", {"Cache-Control": "public, max-age=31536000, immutable"})
 
         def do_POST(self):
             try:

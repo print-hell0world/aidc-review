@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pymupdf
@@ -84,6 +85,42 @@ def unrotated_rect_from_pdf_pt_bl(page: pymupdf.Page, bbox_bl: list[float]) -> p
     if rect.width < 1 or rect.height < 1:  # a straight line has no extent; give it one so clips and crops stay valid
         rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5)
     return rect
+
+
+def displayed_point(x: float, y: float, rotation: int, width: float, height: float) -> tuple[float, float]:
+    """Cropbox-relative unrotated point (y down) → displayed point, as PyMuPDF's page.rotation_matrix does for the four PDF rotations."""
+    if rotation == 0:
+        return x, y
+    if rotation == 90:
+        return height - y, x
+    if rotation == 180:
+        return width - x, height - y
+    if rotation == 270:
+        return y, width - x
+    raise ValueError(f"unsupported page rotation: {rotation}")
+
+
+def pdf_bbox_to_pixels(bbox_bl: list[float], crop_box: list[float], rotation: int, dpi: int) -> list[float]:
+    """
+    Inverse of image_evidence / native_evidence without opening the PDF: a pdf_pt_bl bbox (cropbox origin, y up)
+    becomes the pixel box in the page rendered at dpi in its displayed orientation (y down).
+    Same math as pdf_bbox_to_image; pixel boxes are in render pixels, never in pt.
+    """
+    x0, y0, x1, y1 = crop_box
+    width, height = x1 - x0, y1 - y0
+    scale = dpi / 72.0
+    points = [displayed_point(bbox_bl[index] + x0, y0 + height - y_bl, rotation, width, height) for index, y_bl in ((0, bbox_bl[3]), (2, bbox_bl[1]))]
+    xs = [point[0] * scale for point in points]
+    ys = [point[1] * scale for point in points]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def page_pixel_size(crop_box: list[float], rotation: int, dpi: int) -> tuple[int, int]:
+    """Size of the pixmap pymupdf renders for this cropbox, rotation and dpi (pymupdf rounds up)."""
+    x0, y0, x1, y1 = crop_box
+    scale = dpi / 72.0
+    width, height = math.ceil((x1 - x0) * scale), math.ceil((y1 - y0) * scale)
+    return (height, width) if rotation in (90, 270) else (width, height)
 
 
 def displayed_box(page: pymupdf.Page, bbox_bl: list[float], dpi: int) -> tuple[int, int, int, int]:
