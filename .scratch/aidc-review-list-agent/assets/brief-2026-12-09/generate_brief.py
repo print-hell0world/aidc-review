@@ -10,6 +10,7 @@ import base64
 import io
 import json
 import re
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -22,6 +23,7 @@ ASSETS = HERE.parent
 OLD_SCRIPT = ASSETS / "explainer-2026-12-08" / "generate_explainer.py"
 OUTPUT = ASSETS / "agent-brief-2026-12-09.html"
 MAX_BYTES = 3_000_000
+WORKBENCH_CLIP = ASSETS / "demo" / "aidc-review-workbench-clip-2026-12-10.mp4"
 
 spec = importlib.util.spec_from_file_location("explainer_assets", OLD_SCRIPT)
 old = importlib.util.module_from_spec(spec)
@@ -110,6 +112,15 @@ def route_failures():
     return jpeg(canvas, 230_000)
 
 
+def workbench_poster():
+    """First frame of the clip, so the printed deck still shows the workbench."""
+    frame = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(WORKBENCH_CLIP), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"],
+        check=True, capture_output=True,
+    ).stdout
+    return jpeg(Image.open(io.BytesIO(frame)).convert("RGB"), 150_000)
+
+
 def template_scales():
     """Show the actual eight scale ratios used by the local template matcher."""
     source = Image.open(old.RUNS / "symbols" / "round-3-full" / "transformer-template.png").convert("RGB")
@@ -165,6 +176,7 @@ def build():
         "input": jpeg(Image.open(old.ROUND7 / "pages" / "p017-glm.jpg"), 190_000),
         "failures": route_failures(),
         "template_scales": template_scales(),
+        "workbench_poster": workbench_poster(),
     }
     evidence = {
         "ups": 1,
@@ -182,13 +194,13 @@ def build():
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aidc-review 汇报版｜让图纸结果能回到原图</title>
+<title>aidc-review｜强电专业清单算量 demo 展示</title>
 <style>
 @font-face{font-family:"BriefSans";font-style:normal;font-weight:400;font-display:swap;src:url("data:font/woff2;base64,__FONT__") format("woff2")}
 :root{--ink:#15241f;--muted:#61716a;--green:#087a5b;--blue:#3167c9;--red:#a9433b;--paper:#f3f2ec;--line:#d8dfd9}
-*{box-sizing:border-box}html{scroll-behavior:smooth;background:var(--paper)}html.presentation{scroll-snap-type:y proximity}body{margin:0;color:var(--ink);font-family:"BriefSans","PingFang SC","Microsoft YaHei",sans-serif;font-size:18px;line-height:1.6}button{font:inherit}.controls{position:fixed;z-index:20;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 10px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 24px #17351f18;font-size:13px;white-space:nowrap}.controls button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;color:var(--ink);cursor:pointer}.controls button:hover{border-color:var(--green)}.counter{font-variant-numeric:tabular-nums;color:var(--muted);padding:0 4px}.dots{position:fixed;z-index:19;right:15px;top:50%;transform:translateY(-50%);display:grid;gap:9px}.dots button{width:10px;height:10px;padding:0;border:0;border-radius:50%;background:#aab7b0;cursor:pointer}.dots button.active{background:var(--green);transform:scale(1.45)}.slide{min-height:100svh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;padding:64px 28px 28px}.frame{position:relative;width:min(1180px,calc(100vw - 56px),calc((100svh - 100px) * 1.7778));aspect-ratio:16/9;background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:0 20px 60px #1b312514;padding:28px 32px;overflow:auto}.eyebrow{font-size:13px;letter-spacing:.12em;color:var(--green);font-weight:700;margin-bottom:6px}.frame h2{font-size:32px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}.lead{font-size:19px;color:var(--muted);margin:0 0 18px}.frame p{margin:8px 0}.big{font-size:24px;line-height:1.5}.note{font-size:15px;color:var(--muted)}.conclusion{border-left:4px solid var(--green);background:#eef7f1;border-radius:8px;padding:11px 16px;font-size:20px;margin-top:14px}.warning{border-left-color:var(--red);background:#fff1ed}.image{width:100%;height:100%;object-fit:contain;display:block;border-radius:12px;background:#fafbf8}.caption{font-size:14px;color:var(--muted);margin-top:7px}.figure{display:flex;flex-direction:column;min-width:0}.cover{padding:0;background:#102c25}.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;filter:saturate(.7)}.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0d2a23f2 0%,#0d2a23c8 48%,#0d2a2338 100%)}.cover-content{position:relative;z-index:2;width:64%;padding:26px 20px;color:#fff}.cover .eyebrow{color:#8ed9bd}.cover h1{font-size:52px;line-height:1.13;margin:14px 0 22px;letter-spacing:-.035em}.cover .big{color:#e5f2ec;max-width:620px}.cover .audience{display:inline-block;margin-top:24px;border:1px solid #ffffff55;border-radius:999px;padding:6px 14px;color:#d8eee3;font-size:16px}.cover .small{position:absolute;z-index:2;bottom:24px;left:52px;color:#bad4c9;font-size:14px}.two-col{display:grid;grid-template-columns:1.45fr 1fr;gap:22px;height:calc(100% - 108px)}.two-col.equal{grid-template-columns:1fr 1fr}.panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fbfcf9;min-width:0}.panel h3{font-size:20px;margin:0 0 10px}.input-panel{display:flex;flex-direction:column}.input-panel .figure{flex:1;min-height:0}.input-points{display:grid;gap:10px;align-content:start}.point{padding:13px;border-radius:10px;background:#eef5f0}.point b{display:block;color:var(--green)}.candidate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.candidate{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;cursor:pointer}.candidate:hover{border-color:var(--green)}.candidate:focus{outline:3px solid #8ed9bd;outline-offset:2px}.lightbox{position:fixed;inset:0;z-index:100;background:#07140edb;display:grid;place-items:center;padding:24px}.lightbox[hidden]{display:none}.lightbox img{max-width:92vw;max-height:82vh;object-fit:contain;background:#fff;border-radius:12px}.lightbox p{color:#fff;text-align:center}.lightbox button{position:fixed;top:18px;right:18px;border:1px solid #ffffff66;background:#102c25;color:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}.candidate img{width:100%;height:118px;object-fit:contain;background:#fafbf8}.candidate .card-text{padding:7px 10px;font-size:13px;line-height:1.4}.candidate b{font-size:15px;color:var(--green)}.candidate code{font-family:inherit;font-weight:700}.issue-panel{display:flex;flex-direction:column;gap:12px}.zero{font-size:32px;color:var(--green);font-weight:700}.issue-panel ul{padding-left:20px;margin:5px 0}.issue-panel li{margin:7px 0}.route{height:calc(100% - 110px);display:flex;flex-direction:column;justify-content:center}.route-row{display:flex;align-items:center;gap:8px}.route-node{flex:1;min-width:0;border:2px solid var(--line);border-radius:14px;padding:16px 10px;text-align:center;background:#fbfcf9}.route-node b{display:block;font-size:20px;margin-bottom:5px}.route-node span{font-size:14px;color:var(--muted)}.route-node.green{border-color:var(--green);background:#eef7f1}.route-arrow{font-size:25px;color:#7c8d84}.route-lanes{display:flex;flex:2;gap:6px}.route-lanes .route-node{padding:14px 6px}.route-lanes b{font-size:17px}.route-foot{display:flex;justify-content:space-between;gap:12px;margin-top:22px}.route-foot .point{flex:1;text-align:center}.failures{display:flex;flex-direction:column;height:calc(100% - 105px)}.failures .figure{flex:1;min-height:0}.showcase{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.showcase .candidate img{height:180px}.showcase .card-text{font-size:14px;min-height:56px}.count-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:16px}.count-table th,.count-table td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left}.count-table th{color:var(--muted);font-weight:400}.count-table td:last-child{text-align:right;font-weight:700}.count-table .total td{font-size:19px;color:var(--green);border-bottom:0}.next{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:26px}.next-card{position:relative;border:2px solid var(--line);border-radius:16px;padding:22px 18px;background:#fbfcf9;min-height:230px}.next-card .num{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;margin-bottom:14px}.next-card h3{font-size:23px;margin:0 0 10px}.next-card p{font-size:16px;color:var(--muted)}.next-arrow{align-self:center;font-size:28px;color:#82928a}.next-wrap{display:grid;grid-template-columns:1fr 30px 1fr 30px 1fr;align-items:center}.footer-note{margin-top:22px;text-align:center;color:var(--muted)}
-@media(max-width:900px){.controls{top:8px;font-size:12px}.controls .hint{display:none}.dots{display:none}.slide{padding:58px 10px 16px;min-height:100svh}.frame{width:100%;aspect-ratio:auto;min-height:calc(100svh - 74px);padding:20px 18px;border-radius:16px}.frame h2{font-size:27px}.lead{font-size:17px}.cover h1{font-size:39px}.cover-content{width:85%;padding:10px}.cover .small{left:32px}.two-col,.two-col.equal{grid-template-columns:1fr;height:auto}.input-panel .figure{min-height:340px}.candidate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.candidate img{height:140px}.route{height:auto}.route-row{flex-direction:column}.route-node{width:100%}.route-arrow{transform:rotate(90deg)}.route-lanes{width:100%}.route-foot{flex-direction:column}.failures{height:auto}.failures .figure{min-height:300px}.showcase{grid-template-columns:repeat(2,1fr)}.showcase .candidate img{height:160px}.next-wrap{grid-template-columns:1fr}.next-arrow{transform:rotate(90deg);text-align:center}.next-card{min-height:0}.next{gap:10px}.big{font-size:21px}}
-@media print{html,body{background:#fff}.controls,.dots{display:none}.slide{min-height:0;padding:0;page-break-after:always}.frame{width:100%;height:100vh;aspect-ratio:16/9;box-shadow:none;border:0;border-radius:0;overflow:hidden}.cover{padding:0}.next-card{break-inside:avoid}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;background:var(--paper)}html.presentation{scroll-snap-type:y proximity}body{margin:0;color:var(--ink);font-family:"BriefSans","PingFang SC","Microsoft YaHei",sans-serif;font-size:18px;line-height:1.6}button{font:inherit}.controls{position:fixed;z-index:20;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 10px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 24px #17351f18;font-size:13px;white-space:nowrap}.controls button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;color:var(--ink);cursor:pointer}.controls button:hover{border-color:var(--green)}.counter{font-variant-numeric:tabular-nums;color:var(--muted);padding:0 4px}.dots{position:fixed;z-index:19;right:15px;top:50%;transform:translateY(-50%);display:grid;gap:9px}.dots button{width:10px;height:10px;padding:0;border:0;border-radius:50%;background:#aab7b0;cursor:pointer}.dots button.active{background:var(--green);transform:scale(1.45)}.slide{min-height:100svh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;padding:64px 28px 28px}.frame{position:relative;width:min(1180px,calc(100vw - 56px),calc((100svh - 100px) * 1.7778));aspect-ratio:16/9;background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:0 20px 60px #1b312514;padding:28px 32px;overflow:clip;display:flex;flex-direction:column}.eyebrow{font-size:13px;letter-spacing:.12em;color:var(--green);font-weight:700;margin-bottom:6px}.frame h2{font-size:32px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}.lead{font-size:19px;color:var(--muted);margin:0 0 18px}.frame p{margin:8px 0}.big{font-size:24px;line-height:1.5}.note{font-size:15px;color:var(--muted)}.conclusion{border-left:4px solid var(--green);background:#eef7f1;border-radius:8px;padding:11px 16px;font-size:20px;margin-top:14px}.warning{border-left-color:var(--red);background:#fff1ed}.image{width:100%;height:100%;object-fit:contain;display:block;border-radius:12px;background:#fafbf8}.caption{font-size:14px;color:var(--muted);margin-top:7px}.figure{display:flex;flex-direction:column;min-width:0}.cover{padding:0;background:#102c25}.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;filter:saturate(.7)}.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0d2a23f2 0%,#0d2a23c8 48%,#0d2a2338 100%)}.cover-content{position:relative;z-index:2;width:64%;padding:26px 20px;color:#fff}.cover h1{font-size:clamp(34px,5.6vh,52px);line-height:1.13;margin:0 0 22px;letter-spacing:-.035em;white-space:nowrap}.cover .big{color:#e5f2ec;max-width:620px;font-size:clamp(18px,2.8vh,24px)}.cover .small{position:absolute;z-index:2;bottom:24px;left:52px;color:#bad4c9;font-size:14px}.video-panel{flex:1;min-height:0;display:flex;flex-direction:column}.video-panel .figure{flex:1;min-height:0;position:relative}.video-panel video{width:100%;height:100%;object-fit:contain;display:block;border-radius:12px;background:#0b1f19}.video-panel .poster{display:none;position:absolute;inset:0}.video-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px}.video-foot .caption{margin:0}.two-col{display:grid;grid-template-columns:1.45fr 1fr;gap:22px;flex:1;min-height:0}.two-col>*{min-height:0}.two-col.equal{grid-template-columns:1fr 1fr}.two-col.equal>div{display:flex;flex-direction:column}.panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fbfcf9;min-width:0}.panel h3{font-size:20px;margin:0 0 10px}.input-panel{display:flex;flex-direction:column}.input-panel .figure{flex:1;min-height:0}.figure>img{height:100%;min-height:0}.showcase{flex:1 1 0;min-height:0}.showcase .candidate{display:flex;flex-direction:column;min-height:0}.showcase .candidate img{flex:1;min-height:0;height:auto}.showcase .candidate .card-text{min-height:0}.showcase .card-text{flex:none}.two-col.fill{flex:1.15 1 0;min-height:0}.two-col.fill>table{align-self:start;flex:none}.input-points{display:grid;gap:10px;align-content:start}.point{padding:13px;border-radius:10px;background:#eef5f0}.point b{display:block;color:var(--green)}.candidate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.candidate{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;cursor:pointer}.candidate:hover{border-color:var(--green)}.candidate:focus{outline:3px solid #8ed9bd;outline-offset:2px}.lightbox{position:fixed;inset:0;z-index:100;background:#07140edb;display:grid;place-items:center;padding:24px}.lightbox[hidden]{display:none}.lightbox img{max-width:92vw;max-height:82vh;object-fit:contain;background:#fff;border-radius:12px}.lightbox p{color:#fff;text-align:center}.lightbox button{position:fixed;top:18px;right:18px;border:1px solid #ffffff66;background:#102c25;color:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}.candidate img{width:100%;height:clamp(64px,15vh,118px);object-fit:contain;background:#fafbf8}.candidate .card-text{padding:7px 10px;font-size:13px;line-height:1.4}.candidate b{font-size:15px;color:var(--green)}.candidate code{font-family:inherit;font-weight:700}.issue-panel{display:flex;flex-direction:column;gap:clamp(6px,1.4vh,12px)}.zero{font-size:clamp(22px,4.4vh,32px);color:var(--green);font-weight:700}.issue-panel ul{padding-left:20px;margin:5px 0}.issue-panel li{margin:7px 0}.route{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}.route-row{display:flex;align-items:center;gap:8px}.route-node{flex:1;min-width:0;border:2px solid var(--line);border-radius:14px;padding:16px 10px;text-align:center;background:#fbfcf9}.route-node b{display:block;font-size:20px;margin-bottom:5px}.route-node span{font-size:14px;color:var(--muted)}.route-node.green{border-color:var(--green);background:#eef7f1}.route-arrow{font-size:25px;color:#7c8d84}.route-lanes{display:flex;flex:2;gap:6px}.route-lanes .route-node{padding:14px 6px}.route-lanes b{font-size:17px}.route-foot{display:flex;justify-content:space-between;gap:12px;margin-top:22px}.route-foot .point{flex:1;text-align:center}.failures{display:flex;flex-direction:column;flex:1;min-height:0}.failures .figure{flex:1;min-height:0}.showcase{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.showcase .candidate img{height:clamp(96px,17vh,180px)}.showcase .card-text{font-size:14px;min-height:56px}.count-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:16px}.count-table th,.count-table td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}.count-table th{color:var(--muted);font-weight:400}.count-table td:last-child{text-align:right;font-weight:700}.count-table .total td{font-size:19px;color:var(--green);border-bottom:0}.next{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:26px}.next-card{position:relative;border:2px solid var(--line);border-radius:16px;padding:22px 18px;background:#fbfcf9;min-height:230px}.next-card .num{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;margin-bottom:14px}.next-card h3{font-size:23px;margin:0 0 10px}.next-card p{font-size:16px;color:var(--muted)}.next-arrow{align-self:center;font-size:28px;color:#82928a}.next-wrap{display:grid;grid-template-columns:1fr 30px 1fr 30px 1fr;align-items:center}.footer-note{margin-top:22px;text-align:center;color:var(--muted)}@media(max-height:760px) and (min-width:901px){.frame{padding:20px 32px;overflow:auto}.frame h2{font-size:28px}.lead{font-size:17px;margin-bottom:12px}.eyebrow{margin-bottom:4px}}
+@media(max-width:900px){.frame{display:block}.cover h1{white-space:normal;font-size:39px}.two-col,.route,.failures,.video-panel{flex:none}.controls{top:8px;font-size:12px}.controls .hint{display:none}.dots{display:none}.slide{padding:58px 10px 16px;min-height:100svh}.frame{width:100%;aspect-ratio:auto;min-height:calc(100svh - 74px);padding:20px 18px;border-radius:16px}.frame h2{font-size:27px}.lead{font-size:17px}.cover h1{font-size:39px}.cover-content{width:85%;padding:10px}.cover .small{left:32px}.two-col,.two-col.equal{grid-template-columns:1fr;height:auto}.input-panel .figure{min-height:340px}.candidate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.candidate img{height:140px}.route{height:auto}.route-row{flex-direction:column}.route-node{width:100%}.route-arrow{transform:rotate(90deg)}.route-lanes{width:100%}.route-foot{flex-direction:column}.failures{height:auto}.failures .figure{min-height:300px}.video-panel{height:auto}.video-panel .figure{min-height:0}.video-panel video{aspect-ratio:16/9}.video-foot{flex-direction:column;align-items:flex-start;gap:4px}.video-foot .source{display:none}.showcase{grid-template-columns:repeat(2,1fr)}.showcase .candidate img{height:160px}.next-wrap{grid-template-columns:1fr}.next-arrow{transform:rotate(90deg);text-align:center}.next-card{min-height:0}.next{gap:10px}.big{font-size:21px}}
+@media print{html,body{background:#fff}.controls,.dots{display:none}.slide{min-height:0;padding:0;page-break-after:always}.frame{width:100%;height:100vh;aspect-ratio:16/9;box-shadow:none;border:0;border-radius:0;overflow:hidden}.video-panel video{display:none}.video-panel .poster{display:block}.video-foot .source{display:none}.video-foot{margin-top:0}.video-foot .caption{margin-top:7px}.cover{padding:0}.next-card{break-inside:avoid}}
 </style>
 </head>
 <body class="presentation">
@@ -198,14 +210,14 @@ def build():
 <section class="slide" id="slide-1" data-title="这是什么" aria-label="第 1 屏：这是什么" tabindex="-1">
   <div class="frame cover">
     <img src="__COVER__" alt="真实图纸与设备、图签的放大证据">
-    <div class="cover-content"><div class="eyebrow">AIDC-REVIEW · 汇报版</div><h1>让图纸上的每个结果，<br>都能点回原图</h1><p class="big">这是给工程师用的审图助手：从厚厚一份图纸里，整理设备材料候选和需要人看的疑点。</p><div class="audience">给项目负责人、客户和非电力专业读者</div></div>
+    <div class="cover-content"><h1>强电专业清单算量 demo 展示</h1><p class="big">这是给工程师用的审图助手：从厚厚一份图纸里，整理设备材料候选和需要人看的疑点。</p></div>
     <div class="small">不是让 AI 签字，而是让 AI 找证据、人来做决定。</div>
   </div>
 </section>
 <section class="slide" id="slide-2" data-title="输入是什么" aria-label="第 2 屏：输入是什么" tabindex="-1">
-  <div class="frame"><div class="eyebrow">02 · 输入</div><h2>程序拿到的，就是一份 PDF 图纸</h2><p class="lead">这一页是真实的供电系统图。小字、符号、图签，都可能在后续用到。</p>
+  <div class="frame"><div class="eyebrow">02 · 输入</div><h2>输入为 PDF 图纸</h2><p class="lead">这一页是真实的供电系统图。小字、符号、图签，都可能在后续用到。</p>
     <div class="two-col"><div class="panel input-panel"><h3>真实一页</h3><div class="figure"><img class="image" src="__INPUT__" alt="第 17 页真实供电系统图"></div><div class="caption">图纸来自公开资料；程序按页读取，不靠人去翻找这一页。</div></div>
-    <div class="input-points"><div class="point"><b>看文字</b>设备编号、容量、图号、图名。</div><div class="point"><b>看符号</b>变压器、发电机、断路器、UPS 的图形。</div><div class="point"><b>留位置</b>读到什么，都要能回到原图那一处。</div><div class="point"><b>不懂也能用</b>领导看结果和证据，工程师做专业判断。</div></div></div>
+    <div class="input-points"><div class="point"><b>看文字</b>设备编号、容量、图号、图名。</div><div class="point"><b>看符号</b>变压器、发电机、断路器、UPS 的图形。</div><div class="point"><b>留位置</b>读到什么，都要能回到原图那一处。</div></div></div>
   </div>
 </section>
 <section class="slide" id="slide-3" data-title="输出是什么" aria-label="第 3 屏：输出是什么" tabindex="-1">
@@ -232,7 +244,7 @@ def build():
 </section>
 <section class="slide" id="slide-6" data-title="认出符号" aria-label="第 6 屏：认出符号" tabindex="-1">
   <div class="frame"><div class="eyebrow">06 · 认出符号</div><h2>形状 + 模板，两种方法在同一处互证</h2><p class="lead">这是“直接拆文件”之后的下一步，不是另外两条读图路。</p>
-    <div class="two-col equal"><div class="panel"><h3>① 看形状特征</h3><img class="image" style="height:245px" src="__TRANSFORMER_GLYPH__" alt="变压器的圆对形状"><p>程序找外框、圆、环、“×”等图形特征，先找到可能的图元。</p></div><div class="panel"><h3>② 拿标准小图找相似</h3><img class="image" style="height:245px" src="__UPS__" alt="用作相似比对的真实图元"><p class="note">（该页原图为横放版式）</p><p>本地程序做模板匹配，在同一位置找相似图形，印证第一种方法。</p></div></div>
+    <div class="two-col equal"><div class="panel input-panel"><h3>① 看形状特征</h3><div class="figure"><img class="image" src="__TRANSFORMER_GLYPH__" alt="变压器的圆对形状"></div><p>程序找外框、圆、环、“×”等图形特征，先找到可能的图元。</p></div><div class="panel input-panel"><h3>② 拿标准小图找相似</h3><div class="figure"><img class="image" src="__UPS__" alt="用作相似比对的真实图元"></div><p class="note">（该页原图为横放版式）</p><p>本地程序做模板匹配，在同一位置找相似图形，印证第一种方法。</p></div></div>
     <div class="conclusion"><b>断路器例外：</b>“×”太小，不做模板；改用“本机识字”读旁边的编号来印证。</div>
   </div>
 </section>
@@ -248,21 +260,21 @@ def build():
     <div class="next" style="grid-template-columns:1fr;margin-top:14px"><article class="next-card" style="min-height:0"><span class="num">4</span><h3>四道人工门</h3><p>工程师选择接受、修改、驳回或要求补件；每一步都留下记录，机器不能自行放行。</p></article></div>
   </div>
 </section>
-<section class="slide" id="slide-9" data-title="当前结果" aria-label="第 9 屏：当前结果" tabindex="-1">
-  <div class="frame"><div class="eyebrow">09 · 当前结果</div><h2>1468 个图元候选，来源都写清楚</h2><p class="lead">都有真实位置，不是设备台数。</p>
+<section class="slide" id="slide-9" data-title="真实工作台" aria-label="第 9 屏：真实工作台" tabindex="-1">
+  <div class="frame"><div class="eyebrow">09 · 真实工作台</div><h2>点候选回到原图，再由人决定</h2><p class="lead">22 秒真实界面录屏：左选页面，中间看证据，右边处理清单和问题单。</p>
+    <div class="video-panel"><div class="figure"><video controls muted loop playsinline preload="metadata" src="__WORKBENCH_CLIP__" aria-label="真实工作台录屏：选择变压器候选，原图高亮并定位放大，点击接受后审计记录新增一行"></video><img class="image poster" src="__WORKBENCH_POSTER__" alt=""></div>
+    <div class="video-foot"><div class="caption">画面只隐藏了内部编号；点击“接受”只是演示人工操作，不代表项目验收。</div><div class="caption source">素材：demo/aidc-review-workbench-clip-2026-12-10.mp4</div></div></div>
+  </div>
+</section>
+<section class="slide" id="slide-10" data-title="当前结果" aria-label="第 10 屏：当前结果" tabindex="-1">
+  <div class="frame"><div class="eyebrow">10 · 当前结果</div><h2>1468 个图元候选，来源都写清楚</h2><p class="lead">都有真实位置，不是设备台数。</p>
     <div class="showcase">
       <article class="candidate"><img src="__TRANSFORMER_GLYPH__" alt="变压器图元"><div class="card-text"><b>变压器</b><br>圆对 + 相邻标签</div></article>
       <article class="candidate"><img src="__GENERATOR__" alt="发电机图元"><div class="card-text"><b>发电机</b><br>环套环 + 相似图形</div></article>
       <article class="candidate"><img src="__BREAKER__" alt="断路器图元"><div class="card-text"><b>断路器</b><br>“×” + 相邻编号</div></article>
       <article class="candidate"><img src="__UPS__" alt="UPS 图元"><div class="card-text"><b>UPS</b><br>外框 + 相似图形</div></article>
     </div>
-    <div class="two-col equal" style="height:auto;margin-top:10px"><table class="count-table"><thead><tr><th>候选类型</th><th>数量</th></tr></thead><tbody><tr><td>变压器</td><td>82</td></tr><tr><td>发电机</td><td>86</td></tr><tr><td>断路器</td><td>860</td></tr><tr><td>UPS</td><td>440</td></tr><tr class="total"><td>合计</td><td>1468</td></tr></tbody></table><div><p class="note"><b>来源：</b>直接拆文件找矢量形状，本地模板印证；断路器由本机识字读旁编号印证。联网看图未参与，也没有有效条目。</p><p class="note"><b>前提：</b>这套是矢量 PDF（字和线是数据），所以拆文件能当主力；扫描件要另行验证。</p><div class="conclusion warning"><b>都是候选，等人工确认。</b></div></div></div>
-  </div>
-</section>
-<section class="slide" id="slide-10" data-title="下一步" aria-label="第 10 屏：下一步" tabindex="-1">
-  <div class="frame"><div class="eyebrow">10 · 下一步</div><h2>先把候选做扎实，再比较哪条路更准</h2><p class="lead">每一步都要有人负责，不把实验室结果直接当成项目结论。</p>
-    <div class="next-wrap"><article class="next-card"><span class="num">1</span><h3>继续验证</h3><p>换更多设备、更多页型，检查文字、符号和证据位置是否都能回查。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">2</span><h3>两位工程师独立验收</h3><p>各自看图、各自给答案，再处理分歧；不拿机器答案替代判断。</p></article><span class="next-arrow">→</span><article class="next-card"><span class="num">3</span><h3>真实项目由负责人决定</h3><p>什么时候进入真实项目、数据怎么保护、系统怎么部署，都另作决定。</p></article></div>
-    <div class="conclusion footer-note"><b>没有独立真值，就没有路线排名。</b>等两位工程师各自的标准答案做出来，才能比较哪条读图路更准。</div>
+    <div class="two-col equal fill" style="margin-top:10px"><table class="count-table"><thead><tr><th>候选类型</th><th>数量</th></tr></thead><tbody><tr><td>变压器</td><td>82</td></tr><tr><td>发电机</td><td>86</td></tr><tr><td>断路器</td><td>860</td></tr><tr><td>UPS</td><td>440</td></tr><tr class="total"><td>合计</td><td>1468</td></tr></tbody></table><div><p class="note"><b>来源：</b>直接拆文件找矢量形状，本地模板印证；断路器由本机识字读旁编号印证。联网看图未参与，也没有有效条目。</p><p class="note"><b>前提：</b>这套是矢量 PDF（字和线是数据），所以拆文件能当主力；扫描件要另行验证。</p><div class="conclusion warning"><b>都是候选，等人工确认。</b></div></div></div>
   </div>
 </section>
 </main>
@@ -315,6 +327,8 @@ def build():
     if (!slideMode || window.innerWidth <= 900 || wheelLocked || Math.abs(event.deltaY) < 18) return;
     const frame = slides[index].querySelector('.frame');
     if (frame.scrollHeight > frame.clientHeight + 8) return;
+    // Let the pointer reach the player's volume/seek controls instead of turning the page.
+    if (event.target.closest('video')) return;
     event.preventDefault();
     wheelLocked = true;
     go(index + (event.deltaY > 0 ? 1 : -1));
@@ -350,6 +364,8 @@ def build():
     for key, uri in images.items():
         template = template.replace(f"__{key.upper()}__", uri)
     template = template.replace("__FONT__", base64.b64encode(FONT_BYTES).decode("ascii"))
+    # The deck is a single offline file, so the clip is embedded like every image.
+    template = template.replace("__WORKBENCH_CLIP__", "data:video/mp4;base64," + base64.b64encode(WORKBENCH_CLIP.read_bytes()).decode("ascii"))
     if re.search(r"__[A-Z_]+__", template):
         raise RuntimeError("unreplaced template marker")
     OUTPUT.write_text(template, encoding="utf-8")
@@ -357,16 +373,16 @@ def build():
     parser = SlideText()
     parser.feed(template)
     titles = {
-        "slide-1": "封面：让图纸上的每个结果，都能点回原图",
-        "slide-2": "输入：程序拿到的，就是一份 PDF 图纸",
+        "slide-1": "封面：强电专业清单算量 demo 展示",
+        "slide-2": "输入：输入为 PDF 图纸",
         "slide-3": "输出：设备材料候选清单 + 审图问题单",
         "slide-4": "三条读图路：同一份图，三种看法",
         "slide-5": "为什么三路并行：三条路都会翻车",
         "slide-6": "认出符号：形状 + 模板在同一处互证",
         "slide-7": "模板从哪来：人挑标准小图，8 档缩放",
         "slide-8": "采信规则：不投票、不选赢家",
-        "slide-9": "当前结果：1468 个图元候选及来源前提",
-        "slide-10": "下一步：先验证，再比较哪条路更准",
+        "slide-9": "真实工作台：点候选回原图，再由人接受",
+        "slide-10": "当前结果：1468 个图元候选及来源前提",
     }
     report = {"html": str(OUTPUT), "html_bytes": OUTPUT.stat().st_size, "slides": []}
     for key, title in titles.items():
